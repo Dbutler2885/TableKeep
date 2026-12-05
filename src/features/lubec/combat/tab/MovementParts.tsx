@@ -18,7 +18,7 @@ import { useCombatRun, type CombatRun } from './useCombatRun'
 /** Each choice's name and what it costs. Run's words follow the settled rule: it costs the attack and Defense. */
 const CHOICES: readonly (readonly [CombatMovementChoice, string, string])[] = [
   ['stay', 'Move or stay', ''],
-  ['stand', 'Stand', 'Roll Speed. Success spends Movement only; failure also loses Action and Defense.'],
+  ['stand', 'Stand', 'Roll Speed: you stand either way. Failure also costs Action, Defense and Stress.'],
   ['run', 'Run', 'Costs your attack and your Defense this round.'],
   ['evade', 'Evasive', 'Uses your action: no attack this round. Roll Speed; a success makes ranged attacks at you harder.'],
   ['pickup', 'Pick up', 'Uses your movement.'],
@@ -88,8 +88,9 @@ type CardsProps = { down: boolean; shown: Draft; live: boolean; limits: LubecMov
 /** Staying down keeps the fighter on the ground, where they cannot attack. */
 const STAY_DOWN_WORDS = 'No attack from the ground this round.'
 
-/** Why a choice is unavailable: knocked down, or the card that forbids Run or Evasive; null when it can be chosen. */
+/** Why a choice is unavailable: knocked down, or the card that forbids Run, Evasive or Stand; null when it can be chosen. */
 function blockedWords(choice: CombatMovementChoice, down: boolean, limits: LubecMovementLimits): string | null {
+  if (choice === 'stand') return limits.stand
   if (choice !== 'run' && choice !== 'evade') return null
   return down ? 'Knocked down: Stay down or Stand.' : limits[choice]
 }
@@ -143,7 +144,7 @@ const shownChoice = (combatant: Combatant, draft: Draft): Draft =>
 function StandResult({ combatant }: { combatant: Combatant }) {
   const stand = combatant.movement?.stand
   if (!stand) return null
-  return <p role="status">{stand.success ? 'Standing: Movement spent.' : 'Still down: Movement, Action and Defense spent.'} Speed {stand.target}, rolled {stand.dice.join(', ')}.</p>
+  return <p role="status">{stand.success ? 'Standing: Movement spent.' : `Standing after a failed Check: Movement, Action and Defense spent, +${stand.stress} Stress.`} Speed {stand.target}, rolled {stand.dice.join(', ')}.</p>
 }
 
 /** Moment 4 for one combatant this viewer moves: the four cards, the Floor with its Pick up buttons, and Confirm. */

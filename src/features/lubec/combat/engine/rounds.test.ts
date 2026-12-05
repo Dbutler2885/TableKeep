@@ -383,10 +383,12 @@ describe('standing during Movement', () => {
     expect(plan.sheetEffects).toEqual([{ selection: { kind: 'character', sheetId: 'hero' }, removeEffects: ['down'], stressDelta: 0 }])
     expect(plan.fight.state.lost).toBeUndefined()
   })
-  it('a failure stays down, charges ordinary Check Stress and automatically skips Action and Defense', () => {
+  it('a failure still stands, charges ordinary Check Stress and automatically skips Action and Defense', () => {
     let records = downMovement()
     const failed = act(records, { type: 'move', actor: HERO, by: player, choice: 'stand', dice: [99] })
-    expect(failed.plan.sheetEffects).toEqual([{ selection: { kind: 'character', sheetId: 'hero' }, removeEffects: [], stressDelta: 1 }])
+    expect(failed.plan.sheetEffects).toEqual([{ selection: { kind: 'character', sheetId: 'hero' }, removeEffects: ['down'], stressDelta: 1 }])
+    expect(failed.plan.logs[0].event).toBe('Wayne stood after a failed Speed Check: Action + Defense lost, +1 Stress.')
+    expect(failed.plan.logs[0].roll).toMatchObject({ tone: 'bad', result: 'Standing · Action + Defense lost' })
     expect(who(failed.records, HERO).movement?.stand).toMatchObject({ success: false, result: 99 })
     records = act(failed.records, npcs({ [ROY]: stay, [DALE]: stay })).records
     const declared = settled(records).records
@@ -431,6 +433,18 @@ describe('standing during Movement', () => {
     const declaringNow = settled(act(stood, npcs({ [ROY]: stay, [DALE]: stay })).records).records
     const aim = { targetKey: ROY, weaponItemId: 'hero-ball', attackId: 'throw', defense: null }
     expect(who(act(declaringNow, { type: 'declare', actor: HERO, by: player, aim }).records, HERO).proposedDeclaration).toMatchObject({ full: false, aim: { targetKey: ROY } })
+  })
+  it('refuses Stand to a crawl-only fighter before any roll or change, by player and for the GM', () => {
+    const crawl = { id: 'crawl', name: 'Shin', cause: 'Bat', steps: [{ modifiers: [], labels: [], restrictions: [{ kind: 'crawl-only' as const }] }] }
+    const records = downMovement({ effects: [crawl] })
+    for (const by of [player, gm]) {
+      expect(() => act(records, { type: 'move', actor: HERO, by, choice: 'stand', dice: [1] })).toThrow('Wayne cannot stand: Crawl only without help (Shin).')
+    }
+    expect(who(records, HERO).movement).toBeFalsy()
+    const crawlingRoy = movement([hero(), roy(), dale()])
+    const royRecord = crawlingRoy.sheets.find((sheet) => sheet.sheetId === 'roy')!
+    royRecord.sheet = { ...royRecord.sheet, effects: [downEffect, crawl] }
+    expect(() => act(crawlingRoy, npcs({ [ROY]: { choice: 'stand' }, [DALE]: stay }))).toThrow('Roy cannot stand: Crawl only without help (Shin).')
   })
   it('a separately lost Movement never grants a free Stand', () => {
     const records = downMovement()

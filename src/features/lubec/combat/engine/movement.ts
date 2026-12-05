@@ -52,11 +52,13 @@ const leaveOf = (combatant: Combatant, choice: CombatMovementChoice): CombatMove
   return combatant.kind === 'npc' ? 'confirmed' : 'asked'
 }
 
-/** A current card that forbids Run or Evasive refuses it while that step lasts. */
+const LIMITED_WORDS = { run: 'run', evade: 'move evasively', stand: 'stand' } as const
+
+/** A current card that forbids Run, Evasive or Stand refuses it while that step lasts, before anything is rolled. */
 function requireAllowed(combatant: Combatant, record: CombatSheet | null, choice: CombatMovementChoice, context: CombatInputRound) {
-  if (!record || (choice !== 'run' && choice !== 'evade')) return
+  if (!record || (choice !== 'run' && choice !== 'evade' && choice !== 'stand')) return
   const blocked = combatMovementLimits(record.sheet, context)[choice]
-  if (blocked) throw new Error(`${combatant.name} cannot ${choice === 'run' ? 'run' : 'move evasively'}: ${blocked}.`)
+  if (blocked) throw new Error(`${combatant.name} cannot ${LIMITED_WORDS[choice]}: ${blocked}.`)
 }
 
 function requireCanChoose(state: CombatState, combatant: Combatant) {
@@ -124,16 +126,16 @@ function finishMovements(fight: CombatFight, moved: Map<string, CombatMovement>,
 type Standing = ReturnType<typeof rollStand>
 
 function standLog(combatant: Combatant, stand: Standing, breakdown: Pick<CombatRoll, 'breakdown'>): CombatPlan['logs'][number] {
-  return { event: `${combatant.name} ${stand.success ? 'stood, spending Movement only' : `failed to stand: Action + Defense lost, +${stand.stress} Stress`}.`, actor: combatant.key,
-    roll: { who: combatant.name, what: 'Stand - Speed Check', roll: String(stand.result).padStart(2, '0'), target: `at or under ${stand.target}`, tone: stand.success ? 'ok' : 'bad', result: stand.success ? 'Standing' : 'Still down', ...rollDiceOf(stand), ...breakdown } }
+  return { event: `${combatant.name} ${stand.success ? 'stood, spending Movement only' : `stood after a failed Speed Check: Action + Defense lost, +${stand.stress} Stress`}.`, actor: combatant.key,
+    roll: { who: combatant.name, what: 'Stand - Speed Check', roll: String(stand.result).padStart(2, '0'), target: `at or under ${stand.target}`, tone: stand.success ? 'ok' : 'bad', result: stand.success ? 'Standing' : 'Standing · Action + Defense lost', ...rollDiceOf(stand), ...breakdown } }
 }
 
+/** An eligible Stand always stands: the down cards go either way, and only a failure adds its Check Stress. */
 function standSheetEffects(combatant: Combatant, down: ReturnType<typeof downCards>, stand: Standing): NonNullable<CombatPlan['sheetEffects']> {
-  if (!stand.success && !stand.stress) return []
-  return [{ selection: { kind: combatant.kind, sheetId: combatant.sheetId }, removeEffects: stand.success ? down.map((card) => card.id) : [], stressDelta: stand.stress }]
+  return [{ selection: { kind: combatant.kind, sheetId: combatant.sheetId }, removeEffects: down.map((card) => card.id), stressDelta: stand.stress }]
 }
 
-/** Resolve one Stand with its eligibility, lost Action and keyed sheet changes kept together. */
+/** Resolve one Stand with its eligibility, lost Action and keyed sheet changes kept together; either result stands. */
 function finishStand(state: CombatState, combatant: Combatant, records: CombatRecords, fightId: string, entropy: CombatEntropy) {
   const record = combatSheetOf(records, combatant)
   const repair = attackRepair(combatant, record)

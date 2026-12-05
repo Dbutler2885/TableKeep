@@ -488,7 +488,7 @@ it('offers a down player Stay down and Stand, disables Run/Evasive, and sends th
 
 it.each([
   [true, [30], 'Standing: Movement spent. Speed 52, rolled 30.'],
-  [false, [80, 90], 'Still down: Movement, Action and Defense spent. Speed 52, rolled 80, 90.'],
+  [false, [80, 90], 'Standing after a failed Check: Movement, Action and Defense spent, +1 Stress. Speed 52, rolled 80, 90.'],
 ])('tells a player who tried to stand how it went (stood: %s)', (success, dice, words) => {
   currentWayne = () => { const record = wayne(); record.lubec.effects = [{ id: 'down', name: 'Knocked down', cause: 'Sweep', steps: [{ modifiers: [], labels: [], until: 'combat-end', restrictions: [{ kind: 'down' }] }] }]; return record }
   const live = fightAfter(...rolled)
@@ -501,7 +501,7 @@ it.each([
 
 it('says nothing about standing to a player who has not tried', () => {
   show('player', 'wayne-uid', fightAfter(...rolled))
-  expect(screen.queryByText(/^(Standing|Still down):/)).toBeNull()
+  expect(screen.queryByText(/^Standing/)).toBeNull()
 })
 
 it('lets the GM advance an all-unconscious skipped round explicitly', async () => {
@@ -515,6 +515,20 @@ it('lets the GM advance an all-unconscious skipped round explicitly', async () =
 })
 
 const downCard = () => [{ id: 'down', name: 'Knocked down', cause: 'Sweep', steps: [{ modifiers: [], labels: [], until: 'combat-end' as const, restrictions: [{ kind: 'down' as const }] }] }]
+
+it('refuses Stand before any roll to a down player who can only crawl, in the picker and for the GM\'s NPC', () => {
+  const crawl = { id: 'crawl', name: 'Shattered shin', cause: 'Bat', steps: [{ modifiers: [], labels: [], restrictions: [{ kind: 'crawl-only' as const }] }] }
+  currentWayne = () => { const record = wayne(); record.lubec.effects = [...downCard(), crawl]; return record }
+  const downRoy = () => { const record = royRecord(); record.lubec.effects = [...downCard(), crawl]; return record }
+  mocks.roster = { characters: [currentWayne()], npcs: [{ npc: royNpc, sheet: downRoy() }] }
+  show('player', 'wayne-uid', fightAfter(...rolled))
+  expect((radio(/^Stand/) as HTMLButtonElement).disabled).toBe(true)
+  expect(radio(/^Stand/).textContent).toContain('Crawl only without help (Shattered shin)')
+  cleanup()
+  show('gm', 'gm', fightAfter(...rolled))
+  const options = (screen.getByRole('combobox', { name: 'Roy Carver movement' }) as HTMLSelectElement).options
+  expect([...options].map((option) => option.text)).not.toContain('Stand')
+})
 
 it('says on a down player\'s Stay down that it means no attack from the ground', () => {
   currentWayne = () => { const record = wayne(); record.lubec.effects = downCard(); return record }
