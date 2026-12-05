@@ -17,6 +17,7 @@ import { closeAttack, stepRequest, toLocation } from './attackFlow'
 import { declaredLine, isRoundAttack } from './roundAttacks'
 import { declaredPostureRefusal, weaponInHand } from './chooseAgain'
 import { evasionFor } from './evasion'
+import { isPrivateSide, privateRollLog } from './maneuvers'
 import { checkSplit } from './splitRepair'
 import { betterAttack, calledSources, combatAttackActions, combatRollMode, combatTaskPenalty, modeRecord, rollWithMode } from './combatModes'
 import type { CombatAttack, CombatCommand, Combatant, CombatEvasion, CombatFight, CombatFrozenAim, CombatHandler, CombatPlan, CombatSheet, CombatState } from './types'
@@ -159,9 +160,10 @@ function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
   const mode = combatRollMode(record, { kind: 'attack', stat: 'Handle', actions }, context, calledSources(command.payload))
   const rolled = rollWithMode(entropy, 'attack', mode.mode, (die) => combatAttackResult(die, attackNumber), betterAttack)
   const result: CombatAttackResult = { ...rolled.kept, ...modeRecord(mode, rolled.dice) }
+  const log = rollLog(state, attacker, target, frozen, { result, evasion, breakdown: { name: 'Attack number', target: attackNumber, parts: [...frozenParts(frozen), ...rollParts(attack, evasion, task)] } })
   return {
     fight: { ...fight, state: rolledState(state, { ...attack, evasion }, result, spent.detached, entropy) }, items: [],
-    logs: [rollLog(state, attacker, target, frozen, { result, evasion, breakdown: { name: 'Attack number', target: attackNumber, parts: [...frozenParts(frozen), ...rollParts(attack, evasion, task)] } })],
+    logs: [isPrivateSide(state, attack, attacker.key) ? privateRollLog(log) : log],
     sheets: spent.gear ? [{ selection: { kind: attacker.kind, sheetId: attacker.sheetId }, gear: spent.gear }] : [],
   }
 }

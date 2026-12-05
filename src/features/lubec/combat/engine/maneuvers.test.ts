@@ -11,6 +11,7 @@ import { LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
 import { combatEntropy } from './commandEntropy'
 import { planCombatCommand } from './lifecycle'
 import { rollContest } from './maneuvers'
+import { concealCombatState, revealCombatState, secretsChanged } from './privacy'
 import type { CombatAuthority, CombatCommand, CombatPlan, CombatRecords, CombatSheet, CombatState } from './types'
 
 const gm: CombatAuthority = { userId: 'gm', isGm: true }
@@ -218,5 +219,65 @@ describe('Way A Strength (A11)', () => {
   it('succeeds exactly at Strength', () => {
     expect(rollContest(50, mode('normal'), die([50]), 's')).toMatchObject({ success: true, contribution: 5 })
     expect(rollContest(50, mode('normal'), die([51]), 's')).toMatchObject({ success: false, contribution: 0 })
+  })
+})
+
+describe('what the table can read of an NPC maneuver (R6.2, A11)', () => {
+  /** Roy (NPC) Disarms Wayne up to his own Strength roll, with Wayne's line rolled. */
+  function royAtResist() {
+    let records = declared(settled(), { aim: { targetKey: ROY, weaponItemId: 'knife', attackId: 'slash', defense: { against: ROY, amount: 20 } } }, { aim: disarm(HERO, 'knife') })
+    records = act(records, { type: 'roll', actor: ROY, aim: disarm(HERO, 'knife'), dice: [41] }).records
+    records = act(records, { type: 'defend', actor: HERO, by: player, split: { amount: 0 }, dice: [25] }).records
+    return act(records, { type: 'strength', actor: ROY, dice: [40] }).records
+  }
+  let n = 0
+  const mint = () => `cmd:secret:${n++}`
+
+  it('keeps only what each NPC roll did, naming secrets the GM holds; the GM reads it back whole', () => {
+    const full = state(royAtResist())
+    const { shared, secrets } = concealCombatState(full, null, mint)
+    const attack = shared.attack!
+    expect(attack.roll).toEqual({ hit: true, critical: false, quality: 4, secret: expect.any(String) })
+    expect(attack.frozen).toEqual(expect.objectContaining({ choice: expect.objectContaining({ maneuver: 'disarm' }), weaponName: 'Disarm', secret: expect.any(String) }))
+    expect(attack.frozen).not.toHaveProperty('attack')
+    expect(attack.maneuver!.attacker).toEqual({ success: true, contribution: 4, secret: expect.any(String) })
+    // Wayne's own side is his: it stays whole on the table.
+    expect(attack.defense).toMatchObject({ roll: 25, value: 20, success: false })
+    const roy = shared.combatants.find((entry) => entry.key === ROY)!
+    expect(roy.declaration).not.toHaveProperty('total')
+    expect(roy.declaration!.frozen).not.toHaveProperty('attack')
+    // Nothing of Roy's on the table spells his dice (41, 40), attack number (60), pool or Strength (50).
+    expect(JSON.stringify([attack.roll, attack.frozen, attack.maneuver!.attacker, roy.declaration])).not.toMatch(/"(roll|attackNumber|strength|attack|total|handle|bonus|dice)":/)
+    const back = revealCombatState(shared, secrets)
+    expect(back.attack!.roll).toMatchObject(full.attack!.roll!)
+    expect(back.attack!.frozen).toMatchObject(full.attack!.frozen!)
+    expect(back.attack!.maneuver!.attacker).toMatchObject(full.attack!.maneuver!.attacker!)
+    expect(back.combatants.find((entry) => entry.key === ROY)!.declaration).toMatchObject({ total: 60, frozen: { attack: 60 } })
+  })
+
+  it('lets a player plan on the shared state alone: Wayne resists and commits with the NPC numbers concealed', () => {
+    const { shared } = concealCombatState(state(royAtResist()), null, mint)
+    const records = { ...royAtResist(), fight: { ...royAtResist().fight!, state: shared } }
+    const { plan } = act(records, { type: 'resist', actor: HERO, by: player, dice: [99] })
+    expect(plan.fight.state.attack).toMatchObject({ outcome: 'succeeded', maneuver: { impact: 8, attacker: { contribution: 4 } } })
+    // Passing a concealed record on keeps it concealed under the same secret.
+    const again = concealCombatState(plan.fight.state, null, mint).shared
+    expect(again.lastAttack ?? again.attack).toMatchObject({ roll: { secret: shared.attack!.roll!.secret } })
+  })
+
+  it('keeps a secret id across commands while its record is unchanged, so the GM\'s document is not rewritten', () => {
+    const full = state(royAtResist())
+    const first = concealCombatState(full, null, mint)
+    const second = concealCombatState(revealCombatState(first.shared, first.secrets), first.secrets, mint)
+    expect(second.shared).toEqual(first.shared)
+    expect(secretsChanged(first.secrets, second.secrets)).toBe(false)
+  })
+
+  it('leaves an ordinary strike as the table has always seen it', () => {
+    let records = declared(settled(), { aim: disarm(ROY, 'darts') }, { aim: stab(HERO) })
+    records = act(records, { type: 'roll', actor: ROY, aim: stab(HERO), dice: [99] }).records
+    const { shared, secrets } = concealCombatState(state(records), null, mint)
+    expect(shared.attack!.roll).toMatchObject({ roll: 99 })
+    expect(secrets.entries).toEqual({})
   })
 })

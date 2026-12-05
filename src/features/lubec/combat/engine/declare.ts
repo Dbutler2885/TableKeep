@@ -110,7 +110,10 @@ function declaredLog(state: CombatState, declarer: Combatant, declaration: Comba
   const defense = line ? `Defense ${line.amount} against ${nameOf(state, line.against)}` : 'no Defense'
   if (declaration.full) return { event: `${declarer.name} declared Full Defense, no attack: ${defense}.`, actor: declarer.key }
   const { aim, frozen } = declaration
-  return { event: `${declarer.name} declared: ${frozen!.choice.name} at ${nameOf(state, aim!.targetKey)}, ATK ${frozen!.attack}, ${defense}.`, actor: declarer.key }
+  const event = `${declarer.name} declared: ${frozen!.choice.name} at ${nameOf(state, aim!.targetKey)}, ATK ${frozen!.attack}, ${defense}.`
+  // An NPC's maneuver numbers are the GM's (R6.2): the table hears what was declared, the GM's log keeps the attack number.
+  if (declarer.kind !== 'npc' || !frozen!.choice.maneuver) return { event, actor: declarer.key }
+  return { event: `${declarer.name} declared: ${frozen!.choice.name} at ${nameOf(state, aim!.targetKey)}, ${defense}.`, actor: declarer.key, detail: { event } }
 }
 
 /** The GM's NPC choice is final; player choices keep their turn while awaiting approval. */

@@ -13,6 +13,7 @@ import type { CombatEntropy } from './commandEntropy'
 import { requireLiveContext } from './context'
 import { requireDue } from './declare'
 import { checkSplit } from './splitRepair'
+import { isPrivateSide, privateRollLog } from './maneuvers'
 import { calledSources, combatRollMode, modeRecord, rollWithMode, successThenHigher, type CombatMode } from './combatModes'
 import { combatHands, combatInputModifiers } from './inputModifiers'
 import type { CombatAttack, CombatCommand, Combatant, CombatDefenseRoll, CombatFight, CombatHandler, CombatPlan, CombatSheet, CombatState } from './types'
@@ -99,7 +100,8 @@ function defended(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
   const defense = rollDefense(split, mode, entropy)
   const net = attack.roll!.quality! - defense.removes
   const state = afterDefense(fight.state, { ...attack, defense, net, repair: null }, record, net, entropy)
-  return { fight: { ...fight, state }, items: [], logs: [defenseLog(defender, attack, defense, net)] }
+  const log = defenseLog(defender, attack, defense, net)
+  return { fight: { ...fight, state }, items: [], logs: [isPrivateSide(fight.state, attack, defender.key) ? privateRollLog(log) : log] }
 }
 
 /**

@@ -28,7 +28,7 @@ function feedbackScope(enabled: boolean, campaign: Campaign | null): CampaignSco
 /** Mounted around the entire workspace so tab changes never reattach or replay cards. */
 export function CombatFeedback({ campaign, setError, children, ...viewer }: FeedbackProps) {
   const { enabled, live } = useLubecCombat()
-  const log = useCombatLog(feedbackScope(enabled, campaign), live?.id ?? null, setError)
+  const log = useCombatLog(feedbackScope(enabled, campaign), live?.id ?? null, setError, viewer.role === 'gm')
   if (!enabled) return children
   return (
     <CombatLogContext value={log}>

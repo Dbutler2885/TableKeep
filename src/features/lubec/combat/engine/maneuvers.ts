@@ -68,6 +68,20 @@ type Side = 'attacker' | 'target'
 
 const ROLE_WORDS: Readonly<Record<Side, string>> = { attacker: 'Strength', target: 'Strength to resist' }
 
+/**
+ * An NPC's roll in a maneuver, as the table may see it: who rolled what and what it did, with the die, the
+ * number it was rolled under and its parts left for the GM's own log (R6.2).
+ */
+export function privateRollLog(log: CombatLog): CombatLog {
+  const roll = log.roll!
+  const extra = roll.extra ? { extra: roll.extra } : {}
+  return { event: log.event, actor: log.actor, roll: { who: roll.who, what: roll.what, roll: '··', target: 'rolled by the GM', tone: roll.tone, result: roll.result, ...extra, secret: true }, detail: { event: log.event, roll } }
+}
+
+/** Whether this side of this attack is an NPC's maneuver roll, which the table sees only as what it did. */
+export const isPrivateSide = (state: CombatState, attack: CombatAttack, key: string): boolean =>
+  isManeuver(attack) && state.combatants.some((entry) => entry.key === key && entry.kind === 'npc')
+
 /** The table's card for an NPC's side: what it added, never the die or the number. */
 function publicContestRoll(who: string, side: Side, rolled: CombatContestSide): CombatRoll {
   const result = side === 'attacker' ? `Adds ${signed(rolled.contribution)}` : `Resists ${rolled.contribution ? `−${rolled.contribution}` : '0'}`
