@@ -22,11 +22,26 @@ const defenseWords = (state: CombatState, defense: CombatAim['defense']): string
 const rollNumber = (state: CombatState, aim: CombatAim, frozen: CombatFrozenAim, range: CombatAttack['range']): number =>
   frozen.attack + (range?.modifier ?? 0) - (evasionFor(state, aim.targetKey, frozen.choice)?.penalty ?? 0)
 
+/** What a Disarm names, as the target holds it: "3 × Dart", "Knife". */
+export function heldItemName(state: CombatState, targetKey: string, itemId: string | undefined): string {
+  const held = state.combatants.find((entry) => entry.key === targetKey)?.held?.find((entry) => entry.itemId === itemId)
+  // Once knocked loose it is on the Floor under the same id; past that the declaration still reads as a sentence.
+  const item = held ?? state.floor.map((record) => record.item).find((entry) => entry.id === itemId)
+  return item ? (item.qty > 1 ? `${item.qty} × ${item.name}` : item.name) : 'held item'
+}
+const heldName = (state: CombatState, aim: CombatAim): string => heldItemName(state, aim.targetKey, aim.targetItemId)
+
+/** "ATK 36", or nothing for an NPC's maneuver, whose number the GM keeps (R6.2). */
+export const atkWords = (frozen: CombatFrozenAim): string | null => (frozen.attack === undefined ? null : `ATK ${frozen.attack}`)
+
 export function attackLine(state: CombatState, attack: CombatAttack): string {
   const { aim, frozen } = attack
   if (!aim || !frozen) return 'Choosing a target and a weapon.'
+  const what = frozen.choice.maneuver ? `${frozen.choice.name} ${combatantName(state, aim.targetKey)}'s ${heldName(state, aim)}` : `${frozen.choice.name} with ${frozen.weaponName} at ${combatantName(state, aim.targetKey)}`
+  // An NPC's maneuver number is the GM's (R6.2): the table's copy has none to show.
+  if (frozen.attack === undefined) return `${what}${defenseWords(state, aim.defense).replace(/^; /, '. ')}.`
   const number = rollNumber(state, aim, frozen, attack.range)
-  return `${frozen.choice.name} with ${frozen.weaponName} at ${combatantName(state, aim.targetKey)}. ATK ${number}${defenseWords(state, aim.defense)}.`
+  return `${what}. ATK ${number}${defenseWords(state, aim.defense)}.`
 }
 
 /** The fight waits on the GM while a ranged aim has no range yet; otherwise on the attacker. */
@@ -58,7 +73,7 @@ export const pressedBand = (attack: CombatAttack, remembered: LubecRangeBand | u
 export const isThrow = (frozen: CombatFrozenAim): boolean => frozen.choice.ranged === true && frozen.choice.firearm !== true
 
 export function attackVerdict(roll: CombatAttackRoll): string {
-  if (!roll.hit) return `A miss: ${rollText(roll.roll)} is not under ${roll.attackNumber}.`
+  if (!roll.hit) return roll.roll === undefined ? 'A miss.' : `A miss: ${rollText(roll.roll)} is not under ${roll.attackNumber}.`
   return `A hit${roll.critical ? ', a critical' : ''}. Attack Quality ${roll.quality}.`
 }
 
@@ -67,3 +82,10 @@ export function missWords(attacker: string, frozen: CombatFrozenAim): string {
   return `${attacker}'s throw goes wide. The ${frozen.weaponName.toLowerCase()} left the hand at the Roll and lands on the Floor.`
 }
 
+
+/** What a Disarm names: the held stack as the target holds it, or as it went to the Floor. */
+export function disarmItemName(state: CombatState, attack: CombatAttack): string {
+  const moved = attack.maneuver?.moved
+  if (moved) return moved.qty > 1 ? `${moved.qty} × ${moved.name}` : moved.name
+  return heldItemName(state, attack.aim!.targetKey, attack.aim!.targetItemId)
+}

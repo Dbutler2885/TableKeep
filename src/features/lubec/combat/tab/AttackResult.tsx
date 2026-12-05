@@ -4,11 +4,12 @@ import { aimDefense } from '../engine/attackAim'
 import type { CombatAttack, CombatAttackRoll, CombatFrozenAim, CombatState } from '../engine/types'
 import { AttackBar, QualityCall } from './AttackBar'
 import { attackSegments, segmentMiddle } from './attackDraft'
-import { attackVerdict, combatantName, evasionWords, pairWords } from './attackWords'
+import { attackVerdict, combatantName, disarmItemName, evasionWords, pairWords } from './attackWords'
 import { AttackMatchup } from './AttackMatchup'
 import { CombatStepper, CombatWindow } from './CombatParts'
 import { CatchStep, CheckStep, DefenseStep, LocationStep, WoundStep, type StepControls, type StepProps } from './ResultSteps'
-import { activeCard, cardName, resultProgress, stillToCome, type ResultStep } from './resultSequence'
+import { activeCard, cardName, isHidden, resultProgress, stillToCome, type ResultStep } from './resultSequence'
+import { ContestStep } from './ContestStep'
 import { completedResultText } from './completedResultText'
 import { ResultsCard } from './ResultsCard'
 
@@ -18,8 +19,14 @@ function RollQuality({ roll, at }: { roll: CombatAttackRoll; at: number }) {
   return roll.quality === null ? null : <QualityCall at={at} quality={roll.quality} />
 }
 
-/** The result sequence's first step: the locked split, the roll on it, and what it means. */
-function AttackRollBody({ attack }: { attack: Rolled }) {
+/** The result sequence's first step: the locked split, the roll on it, and what it means; for an NPC's maneuver, only what it did. */
+function AttackRollBody({ state, attack }: { state: CombatState; attack: Rolled }) {
+  if (isHidden(attack.roll)) return (
+    <>
+      <p className="say"><b>{combatantName(state, attack.attackerKey)}</b> rolled Handle. The GM rolled it.</p>
+      <p className={`verdict ${attack.roll.hit ? 'ok' : 'bad'}`}>{attackVerdict(attack.roll)}</p>
+    </>
+  )
   const segments = attackSegments(attack.frozen.total, aimDefense(attack.aim!), attack.range, attack.evasion?.penalty ?? 0)
   const at = segmentMiddle(segments.attackFrom, segments.attackWidth)
   return (
@@ -33,12 +40,14 @@ function AttackRollBody({ attack }: { attack: Rolled }) {
 }
 
 const STEP_BODIES: Readonly<Record<Exclude<ResultStep, 'attack'>, (props: StepProps) => ReactNode>> = {
-  defense: DefenseStep, catch: CatchStep, location: LocationStep, wound: WoundStep, check: CheckStep,
+  defense: DefenseStep, catch: CatchStep, location: LocationStep, wound: WoundStep, check: CheckStep, contest: ContestStep,
 }
 
 /** Who each card belongs to: the defender for Defense and the catch, otherwise the attacker. */
 const TARGET_CARDS: readonly ResultStep[] = ['defense', 'catch', 'check']
-const ownerOf = (attack: CombatAttack, card: ResultStep): string => (TARGET_CARDS.includes(card) ? attack.aim!.targetKey : attack.attackerKey)
+/** The Strength contest belongs to whoever rolls next: the attacker, then the target resisting. */
+const ownerOf = (attack: CombatAttack, card: ResultStep): string =>
+  (TARGET_CARDS.includes(card) || (card === 'contest' && attack.step === 'resist') ? attack.aim!.targetKey : attack.attackerKey)
 
 type CardProps = { state: CombatState; attack: Rolled; card: ResultStep; index: number; controls: StepControls | null }
 
@@ -48,7 +57,7 @@ function StepCard({ state, attack, card, index, controls }: CardProps) {
   const heading = <span><span className="no">{index + 1}</span>{cardName(attack, card)}</span>
   const owner = combatantName(state, ownerOf(attack, card))
   const targetOwned = TARGET_CARDS.includes(card)
-  const body = <div className="sb">{Body ? <Body state={state} attack={attack} controls={controls} active={active} /> : <AttackRollBody attack={attack} />}</div>
+  const body = <div className="sb">{Body ? <Body state={state} attack={attack} controls={controls} active={active} /> : <AttackRollBody state={state} attack={attack} />}</div>
   if (!active) return (
     <details className="st completed">
       <summary className="sh">{heading}<span className="step-result">{completedResultText(attack, card)}</span>{targetOwned ? <span className="step-owner">{owner}</span> : null}<span className="step-reveal">Details <i aria-hidden="true" /></span></summary>
@@ -83,7 +92,7 @@ export function AttackResult({ state, attack, controls = null }: { state: Combat
   return (
     <CombatWindow title="Result" stepper={<CombatStepper steps={progress.steps} now={progress.now} />}>
       <AttackMatchup attacker={attacker} target={combatantName(state, attack.aim?.targetKey)} compact />
-      <p className="matchup-context">{pairWords(attack.frozen.choice.name, attack.frozen.weaponName)}</p>
+      <p className="matchup-context">{attack.frozen.choice.maneuver ? `${attack.frozen.choice.name} · ${disarmItemName(state, attack)}` : pairWords(attack.frozen.choice.name, attack.frozen.weaponName)}</p>
       <div className="seq">
         {progress.cards.map((card, index) => <StepCard key={card} state={state} attack={attack} card={card} index={index} controls={controls} />)}
         <ResultEnd state={state} attack={attack} controls={controls} />

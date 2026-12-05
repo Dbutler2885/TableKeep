@@ -21,7 +21,12 @@ const BANNERS: Readonly<Record<string, (words: Words) => Banner>> = {
   'no-wound': (w) => ({ tone: '', title: 'No effect', text: `${noWoundWords(w.attack)}${lands(w)}` }),
   wounded: (w) => ({ tone: w.targetOut || w.out ? 'out' : 'hit', title: woundedTitle(w), text: `${w.attack.row!.name}: ${w.attack.rowOutcome}${lands(w)}`, aside: lands(w).trim() }),
   'row-caught': (w) => ({ tone: 'out', title: `Caught it: ${w.attacker} is Out`, text: `${w.attack.row!.name}: ${w.target} holds on and stays in, and ${w.attacker} is Out instead.` }),
-  interrupted: (w) => ({ tone: 'out', title: `Stopped: ${w.attacker} is Out`, text: lands(w).trim() }),
+  interrupted: (w) => (w.attack.frozen?.choice.maneuver
+    ? { tone: 'out', title: `Interrupted: ${w.out ? w.attacker : w.target} is Out`, text: 'Out before the result: nothing moves, and the rolls stand as they were.' }
+    : { tone: 'out', title: `Stopped: ${w.attacker} is Out`, text: lands(w).trim() }),
+  stopped: (w) => ({ tone: 'safe', title: 'Stopped', text: w.attack.maneuver?.result ?? `${w.target}'s Defense stops it before Strength.` }),
+  succeeded: (w) => ({ tone: 'hit', title: `Disarmed: ${w.target}`, text: w.attack.maneuver!.result! }),
+  failed: (w) => ({ tone: 'safe', title: `${w.target} keeps hold`, text: w.attack.maneuver!.result! }),
   manual: (w) => ({ tone: '', title: 'The GM records this wound', text: `${tableName(w.attack.impact!.table)} table, ${locName(w.attack.landing!.part!).toLowerCase()}, Impact ${w.attack.impact!.total}.${lands(w)}` }),
 }
 

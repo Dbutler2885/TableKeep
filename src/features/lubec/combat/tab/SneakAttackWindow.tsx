@@ -4,13 +4,14 @@ import { sheetPayload } from '../../../character/characterStore/sheetIntentionEd
 import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
 import type { LubecHands } from '../../../ruleSets/lubec/gear/held'
 import { LubecFightWindowContent } from '../../fight/LubecFightWindowContent'
-import { lubecCombatantFace, lubecCombatantKey, lubecCombatantRecord, type LubecCombatant } from '../../fight/lubecFightRequest'
+import { LUBEC_MANEUVER_ID, lubecCombatantFace, lubecCombatantKey, lubecCombatantRecord, type LubecCombatant } from '../../fight/lubecFightRequest'
 import { combatOpponents } from '../engine/attackParty'
 import type { CombatAim, CombatAttack, Combatant, CombatState } from '../engine/types'
 import { AttackBar, SegmentRoll } from './AttackBar'
 import { declaredAtAttacker, orderedOpponentKeys, orderedTargets } from './targetOrder'
 import type { AttackAct, AttackCommands } from './attackCommands'
-import { initialDraft, sameAim, segmentMiddle, withDefense, withWeapon, type AttackDraft } from './attackDraft'
+import { initialDraft, sameAim, segmentMiddle, withDefense, withHeldItem, withWeapon, type AttackDraft } from './attackDraft'
+import { DisarmItemPicker } from './DisarmItemPicker'
 import { attackGone, attackWindowModel, type AttackGone, type AttackWindowModel } from './attackWindowModel'
 import { AttackAsk, AttackDefenseLine, AttackTrail, LockedDefenseLine } from './AttackWindowParts'
 import { attackNotices } from './attackNotices'
@@ -85,15 +86,21 @@ type ChoicesProps = { body: BodyProps; draft: AttackDraft; setDraft: (draft: Att
 function WindowChoices({ body, draft, setDraft, model }: ChoicesProps) {
   const declared = isRoundAttack(body.state, body.attack)
   const gone = attackGone(body.state, body.attack, body.sheet, body.fightId)
+  const weaponLocked = declared && !gone.weapon && !gone.position
+  const choose = (next: AttackDraft) => setDraft(withHeldItem(next, body.state))
   return (
+    <>
     <LubecFightWindowContent
+      maneuvers={declared}
       request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
       focusTarget targets={orderedTargets(body.state, body.attacker, model.targets, declaredAtAttacker(body.state, body.attacker))} targetNote={targetNote(body.state)} onInventory={body.onInventory}
-      targetLocked={declared && !gone.target && !gone.position} weaponLocked={declared && !gone.weapon && !gone.position}
-      onTarget={(key) => setDraft({ ...draft, targetKey: key })}
-      onWeapon={(id) => setDraft(withWeapon(draft, body.sheet, id))}
-      onAttack={(id) => setDraft({ ...draft, attackId: id })}
+      targetLocked={declared && !gone.target && !gone.position} weaponLocked={weaponLocked}
+      onTarget={(key) => choose({ ...draft, targetKey: key })}
+      onWeapon={(id) => choose(withWeapon(draft, body.sheet, id))}
+      onAttack={(id) => choose({ ...draft, attackId: id })}
     />
+    {draft.weaponItemId === LUBEC_MANEUVER_ID ? <DisarmItemPicker state={body.state} targetKey={draft.targetKey} chosen={draft.targetItemId} disabled={weaponLocked} onItem={(itemId) => setDraft({ ...draft, targetItemId: itemId })} /> : null}
+    </>
   )
 }
 

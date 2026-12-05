@@ -172,7 +172,9 @@ export function attackGone(state: CombatState, attack: CombatAttack, sheet: Lube
   if (!isRoundAttack(state, attack)) return NOTHING_GONE
   const aim = attack.aim!
   const target = state.combatants.find((entry) => entry.key === aim.targetKey)!.outReason !== null
-  const weapon = !lubecFightAttack(sheet.gear, aim.weaponItemId, true, aim.attackId, lubecHandLimits(sheet.effects))
+  // A Disarm's named stack counts as its weapon: once the target no longer holds it, the attacker chooses again.
+  const named = aim.targetItemId === undefined || state.combatants.find((entry) => entry.key === aim.targetKey)!.held?.some((entry) => entry.itemId === aim.targetItemId) === true
+  const weapon = !named || !lubecFightAttack(sheet.gear, aim.weaponItemId, true, aim.attackId, lubecHandLimits(sheet.effects))
   const attacker = state.combatants.find((entry) => entry.key === attack.attackerKey)!
   const record = { kind: attacker.kind, sheetId: attacker.sheetId, sheet } as CombatSheet
   return { target, weapon, position: declaredPostureRefusal(state, attack, { sheets: [record] }, { fightId, round: state.round }) }

@@ -1,6 +1,6 @@
 import { settledEmpty } from '../engine/declare'
 import type { Combatant, CombatDeclaration, CombatFrozenAim, CombatState } from '../engine/types'
-import { combatantName, controlsAttacker, type CombatViewer } from './attackWords'
+import { atkWords, combatantName, controlsAttacker, heldItemName, type CombatViewer } from './attackWords'
 
 type MiniPart = { kind: string; width: number }
 
@@ -9,6 +9,8 @@ export function miniParts(declaration: CombatDeclaration): MiniPart[] {
   // One Defense line at most, so the prototype's alternate line colour never shows.
   const defense = declaration.lines.map((line) => ({ kind: declaration.full ? 'f' : 'd', width: line.amount }))
   const used = declaration.lines.reduce((sum, line) => sum + line.amount, 0)
+  // An NPC's maneuver pool is the GM's (R6.2): the table sees its Defense lines and nothing of the attack's width.
+  if (declaration.total === undefined) return [...defense, { kind: 'u', width: 100 - used }].filter((part) => part.width > 0)
   const attack = declaration.full ? [] : [{ kind: 'a', width: declaration.total - used }]
   return [...defense, ...attack, { kind: 'u', width: 100 - declaration.total }].filter((part) => part.width > 0)
 }
@@ -32,13 +34,31 @@ export const slowestFirst = (state: CombatState): Combatant[] =>
 export const declaredUse = (frozen: CombatFrozenAim): string =>
   (frozen.weaponName === frozen.choice.name ? frozen.choice.name : `${frozen.choice.name} with the ${frozen.weaponName}`)
 
+/** "a slash at you", or a Disarm's "a Disarm of your Knife". */
+function attackedWith(state: CombatState, declaration: CombatDeclaration): string {
+  const { frozen, aim } = declaration
+  if (frozen!.choice.maneuver) return `a ${frozen!.choice.name} of your ${heldItemName(state, aim!.targetKey, aim!.targetItemId)}`
+  return `a ${frozen!.choice.name.toLowerCase()} at you`
+}
+
+/** "Throw with the Dodgeball at Roy Carver", or "Disarm Wayne's Knife". */
+export function declaredAttack(state: CombatState, declaration: CombatDeclaration): string {
+  const { frozen, aim } = declaration
+  const target = combatantName(state, aim!.targetKey)
+  if (frozen!.choice.maneuver) return `${frozen!.choice.name} ${target}'s ${heldItemName(state, aim!.targetKey, aim!.targetItemId)}`
+  return `${declaredUse(frozen!)} at ${target}`
+}
+
 /** What someone declared at `mine`, after their name: Full Defense against them, an attack at them, or a line guarding against them. */
 export function aimedText(state: CombatState, declaration: CombatDeclaration, mine: string): string {
   if (declaration.full) return 'has declared Full Defense against you.'
   const line = declaration.lines[0]
   const defense = line ? `, Defense ${line.amount} against ${line.against === mine ? 'you' : combatantName(state, line.against)}` : ''
-  const what = declaration.aim!.targetKey === mine ? `a ${declaration.frozen!.choice.name.toLowerCase()} at you` : 'Defense against you'
-  return `has declared ${what} (ATK ${declaration.frozen!.attack}${defense}).`
+  const frozen = declaration.frozen!
+  const what = declaration.aim!.targetKey === mine ? attackedWith(state, declaration) : 'Defense against you'
+  const atk = atkWords(frozen)
+  const detail = [atk, defense.replace(/^, /, '')].filter(Boolean).join(', ')
+  return `has declared ${what}${detail ? ` (${detail})` : ''}.`
 }
 
 const thenNames = (combatants: readonly Combatant[]): string => combatants.map((entry) => entry.name).join(', then ')
@@ -78,7 +98,9 @@ export function declarationShort(state: CombatState, declaration: CombatDeclarat
   const against = declaration.lines.map((line) => combatantName(state, line.against)).join(', ')
   if (declaration.full) return `Full Defense vs ${against}`
   const defense = declaration.lines.map((line) => `DEF ${line.amount}`)
-  return [`→ ${combatantName(state, declaration.aim!.targetKey)}`, `ATK ${declaration.frozen!.attack}`, ...defense].join(' · ')
+  const maneuver = declaration.frozen!.choice.maneuver ? [declaration.frozen!.choice.name] : []
+  const atk = atkWords(declaration.frozen!)
+  return [`→ ${combatantName(state, declaration.aim!.targetKey)}`, ...maneuver, ...(atk ? [atk] : []), ...defense].join(' · ')
 }
 
 /** The whole declaration as plain words, as the rail's title gives it. */
@@ -88,6 +110,7 @@ export function declarationText(state: CombatState, declaration: CombatDeclarati
   if (declaration.evaded) return 'Evasive: no attack, no Defense'
   const lines = declaration.lines.map((line) => `Defense ${line.amount}${declaration.full ? ' Full' : ''} against ${combatantName(state, line.against)}`)
   if (declaration.full) return `Full Defense: no attack. ${lines.join('; ')}.`
-  const { frozen, aim } = declaration
-  return `${declaredUse(frozen!)} at ${combatantName(state, aim!.targetKey)}. ATK ${frozen!.attack}${lines.length ? `; ${lines.join('; ')}` : ''}.`
+  const atk = atkWords(declaration.frozen!)
+  const tail = [atk, ...lines].filter(Boolean).join('; ')
+  return `${declaredAttack(state, declaration)}.${tail ? ` ${tail}.` : ''}`
 }

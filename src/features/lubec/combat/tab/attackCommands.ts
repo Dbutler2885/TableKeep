@@ -23,6 +23,8 @@ export type AttackCommands = {
   land: (actorKey: string, part: string) => AttackAct
   strength: (actorKey: string, called?: CombatCalled | null) => AttackAct
   check: (actorKey: string, called?: CombatCalled | null) => AttackAct
+  /** The target of a maneuver rolls Strength to resist, and commits its result. */
+  resist: (actorKey: string, called?: CombatCalled | null) => AttackAct
   begin: () => AttackAct
   initiative: (actorKey: string, called?: CombatCalled | null) => AttackAct
   npcInitiative: () => AttackAct
@@ -71,6 +73,7 @@ export function attackCommands(scope: CampaignScope, live: LubecLiveFight, send:
     land: (actorKey, part) => act(actorKey, { type: 'land', part }),
     strength: (actorKey, called) => act(actorKey, { type: 'strength', ...calledOf(called) }),
     check: (actorKey, called) => act(actorKey, { type: 'check', ...calledOf(called) }),
+    resist: (actorKey, called) => act(actorKey, { type: 'resist', ...calledOf(called) }),
     begin: () => act(null, { type: 'begin' }),
     initiative: (actorKey, called) => act(actorKey, { type: 'initiative', ...calledOf(called) }),
     npcInitiative: () => act(null, { type: 'npcInitiative' }),

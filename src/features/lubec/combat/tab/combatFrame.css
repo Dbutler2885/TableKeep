@@ -191,9 +191,10 @@
   .shell-root[data-theme="lubec"] .lubec-combat .focus-target .target-layout { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 0.7rem; }
 }
 }
-.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row { flex-wrap: nowrap; column-gap: 0.75rem; }
+/* One line while the question, Full Defense +10 and the pool's sum fit; otherwise the question takes its own line rather than being cut. */
+.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row { flex-wrap: wrap; column-gap: 0.75rem; row-gap: 0.25rem; height: auto; min-height: 2.2rem; }
 .shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row > * { flex: none; }
-.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row .ask { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row .ask { flex: 1 1 auto; min-width: 0; white-space: normal; }
 /* A name that takes two lines still leaves room for the tile's second line. */
 .shell-root[data-theme="lubec"] .lubec-combat .focus-target .trow { padding-top: 0.2rem; padding-bottom: 0.2rem; }
 .shell-root[data-theme="lubec"] .lubec-combat .focus-target .target-name { line-height: 1.02; }

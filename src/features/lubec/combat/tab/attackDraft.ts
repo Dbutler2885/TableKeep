@@ -2,13 +2,13 @@ import { sheetPayload } from '../../../character/characterStore/sheetIntentionEd
 import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
 import { lubecHeld, lubecHeldUnusable } from '../../../ruleSets/lubec/gear/held'
 import { lubecHandLimits } from '../../../ruleSets/lubec/handLimits'
-import { LUBEC_FISTICUFFS_ID } from '../../fight/lubecFightRequest'
+import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
 import { lubecFightAttacks, lubecFightFists } from '../../fight/lubecFightWeapons'
 import { combatFightingTraining, clampHandle, type CombatAttackSkill } from '../engine/attackMath'
-import type { CombatAim, CombatAttack, CombatAttackRange, CombatAttackRoll } from '../engine/types'
+import type { CombatAim, CombatAttack, CombatAttackRange, CombatAttackRoll, CombatState } from '../engine/types'
 
 /** What the attacker has picked so far; the window sends it as the aim once it is complete. */
-export type AttackDraft = { targetKey: string | null; weaponItemId: string | null; attackId: string | null; defense: CombatAim['defense'] }
+export type AttackDraft = { targetKey: string | null; weaponItemId: string | null; attackId: string | null; defense: CombatAim['defense']; /** What a Disarm knocks loose. */ targetItemId?: string | null }
 
 /** The first held weapon, else Fisticuffs while it is offered, else nothing. */
 export function defaultWeapon(sheet: LubecCharacterSheet): string | null {
@@ -32,8 +32,21 @@ export function initialDraft(attack: CombatAttack, sheet: LubecCharacterSheet | 
   return { targetKey: opponents[0] ?? null, weaponItemId, attackId: sheet ? defaultAttack(sheet, weaponItemId) : null, defense: null }
 }
 
-export const completeAim = (draft: AttackDraft): CombatAim | null =>
-  (draft.targetKey && draft.weaponItemId && draft.attackId ? draft as CombatAim : null)
+/** The aim the window sends: a maneuver names what it takes, and nothing else names an item. */
+export function completeAim(draft: AttackDraft): CombatAim | null {
+  const { targetKey, weaponItemId, attackId, defense, targetItemId } = draft
+  if (!targetKey || !weaponItemId || !attackId) return null
+  if (weaponItemId !== LUBEC_MANEUVER_ID) return { targetKey, weaponItemId, attackId, defense }
+  return targetItemId ? { targetKey, weaponItemId, attackId, defense, targetItemId } : null
+}
+
+/** A maneuver keeps its named item while the target still holds it, else takes the first thing they hold; anything else names none. */
+export function withHeldItem(draft: AttackDraft, state: CombatState): AttackDraft {
+  if (draft.weaponItemId !== LUBEC_MANEUVER_ID) return draft.targetItemId == null ? draft : { ...draft, targetItemId: null }
+  const held = state.combatants.find((entry) => entry.key === draft.targetKey)?.held ?? []
+  const kept = held.some((entry) => entry.itemId === draft.targetItemId)
+  return kept ? draft : { ...draft, targetItemId: held[0]?.itemId ?? null }
+}
 
 /** Key order is not part of an aim: Firestore hands maps back sorted. */
 export const sameAim = (a: CombatAim | null | undefined, b: CombatAim | null): boolean =>

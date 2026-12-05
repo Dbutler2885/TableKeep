@@ -51,7 +51,7 @@ describe('the draft', () => {
 
   it('is an aim only once complete, and compares aims whatever their key order', () => {
     expect(completeAim({ ...aim, attackId: null })).toBeNull()
-    expect(completeAim(aim)).toBe(aim)
+    expect(completeAim(aim)).toEqual(aim)
     expect(sameAim({ defense: aim.defense, attackId: 'throw', weaponItemId: 'Dodgeball', targetKey: 'npc:roy' }, aim)).toBe(true)
     expect(sameAim(null, aim)).toBe(false)
   })

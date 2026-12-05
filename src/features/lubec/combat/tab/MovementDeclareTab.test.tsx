@@ -334,13 +334,15 @@ describe('Declare', () => {
 
   it('declares Full Defense: no attack, the whole pool on one named line with its +10 on the bar', async () => {
     show('player', 'wayne-uid', fightAfter(...declaring()))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense +10' }))
     expect(screen.getByText('Put all of your Handle on Defense.')).toBeTruthy()
-    expect(screen.getByText('+10')).toBeTruthy()
+    // R6.3: the +10 is on the Full Defense control itself, and on the bar's line.
+    expect(screen.getAllByText('+10')).toHaveLength(2)
+    expect(document.querySelector('.allocation-label .fd10')).toBeTruthy()
     expect(document.querySelector('.dim')).toBeTruthy()
     fireEvent.click(button('Declare Full Defense'))
     await waitFor(() => expect(sentOf('declare')[0].payload).toEqual({ type: 'declare', full: true, against: ROY, aim: { weaponItemId: 'ball', attackId: 'throw' } }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense +10' }))
     expect(button('Declare')).toBeTruthy()
   })
 
@@ -392,7 +394,7 @@ describe('Declare', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Roy Carver/ }))
     const uses = within(document.querySelector('.win-grid') as HTMLElement).queryAllByRole('radio').filter((entry) => entry.classList.contains('mode'))
     if (uses[0]) fireEvent.click(uses[0])
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense +10' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Defense against' }), { target: { value: ROY } })
     fireEvent.click(button('Declare Full Defense'))
     await waitFor(() => expect(sentOf('declare')[0].payload).toMatchObject({ full: true, against: ROY, aim: { weaponItemId: 'knife' } }))
@@ -406,7 +408,7 @@ describe('Declare', () => {
     mocks.roster = { characters: [holding()], npcs: [{ npc: royNpc, sheet: royRecord() }] }
     show('player', 'wayne-uid', fightAfter(...declaring()))
     expect(screen.queryByRole('button', { name: 'Declare' })).toBeNull()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense +10' }))
     expect(screen.getByText('Handle 46 =')).toBeTruthy()
     expect(screen.getByText('Wayne Gardner: a Walkie-talkie in the left hand and a Box in the right hand.')).toBeTruthy()
     fireEvent.click(button('Declare Full Defense'))

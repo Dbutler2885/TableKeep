@@ -21,6 +21,8 @@ type WindowProps = {
   weaponLocked?: boolean
   /** Put target selection across the page before weapon and attack choices. */
   focusTarget?: boolean
+  /** Offer maneuvers beside the hands. */
+  maneuvers?: boolean
   /** The words under a target's name; the Combat tab adds Speed, as the mock-up does. */
   targetNote?: (target: LubecCombatant) => string
   /** A badge beside a target's name, such as the Combat tab's "Throws at you". */
@@ -105,6 +107,7 @@ const attackId = (request: LubecFightRequest, attacks: readonly LubecAttackChoic
   request.attackId ?? (attacks.length === 1 ? attacks[0].id : undefined)
 
 function attackWords(attack: LubecAttackChoice): string {
+  if (attack.maneuver) return 'No hand needed: Strength decides it'
   if (attack.firearm) return 'A firearm: no Defense'
   return attack.ranged ? 'A thrown object: Defense works against it' : 'Defense works in a fight up close'
 }

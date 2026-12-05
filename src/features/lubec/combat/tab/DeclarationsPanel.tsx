@@ -2,7 +2,7 @@ import { combatIncapacity, combatSkipsStages } from '../engine/inputs'
 import { StageLossNotice } from './StageLossNotice'
 import type { ReactNode } from 'react'
 import type { Combatant, CombatDeclaration, CombatState } from '../engine/types'
-import { combatantName, type CombatViewer } from './attackWords'
+import { atkWords, combatantName, heldItemName, type CombatViewer } from './attackWords'
 import { declarationShort, declarationText, declaredAt, miniParts, slowestFirst, declaredUse, viewerKeys } from './declarationsModel'
 import { CombatPanel } from './CombatParts'
 import { settledEmpty } from '../engine/declare'
@@ -28,8 +28,12 @@ export function DeclarationWords({ state, declaration }: { state: CombatState; d
   if (declaration.evaded) return <><b>Evasive</b>: no attack, no Defense</>
   if (declaration.full) return <><b>Full Defense</b>: no attack. {lineWords(state, declaration)}.</>
   const { frozen, aim } = declaration
-  const lines = declaration.lines.length ? <>; {lineWords(state, declaration)}</> : null
-  return <>{declaredUse(frozen!)} at <Name state={state} keyOf={aim!.targetKey} />. ATK {frozen!.attack}{lines}.</>
+  const atk = atkWords(frozen!)
+  const lines = declaration.lines.length ? <>{atk ? '; ' : ' '}{lineWords(state, declaration)}</> : null
+  const use = frozen!.choice.maneuver
+    ? <>{frozen!.choice.name} <Name state={state} keyOf={aim!.targetKey} />&apos;s {heldItemName(state, aim!.targetKey, aim!.targetItemId)}</>
+    : <>{declaredUse(frozen!)} at <Name state={state} keyOf={aim!.targetKey} /></>
+  return <>{use}.{atk ? ` ${atk}` : ''}{lines}{atk || lines ? '.' : ''}</>
 }
 
 /** Every row keeps one height: name and tag above, the declaration cut to one line below, its whole sentence in the title. */

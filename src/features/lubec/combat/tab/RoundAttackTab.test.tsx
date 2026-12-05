@@ -207,7 +207,7 @@ describe('a declared attack on its turn', () => {
     show('player', 'wayne-uid', hit)
     expect(screen.getByRole('group', { name: 'Current attack' }).textContent).toContain('Roy Carver→TargetWayne Gardner')
     expect(screen.getByText(/kept 20 for Defense against Roy Carver/).textContent).toBe('Wayne Gardner kept 20 for Defense against Roy Carver.')
-    expect(screen.queryByRole('checkbox', { name: 'Full Defense' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Full Defense +10' })).toBeNull()
     fireEvent.click(button('Roll Defense'))
     await waitFor(() => expect(sentOf('defend')[0].payload).toEqual({ type: 'defend', split: { amount: 20, full: false } }))
     cleanup()
