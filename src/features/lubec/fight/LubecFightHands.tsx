@@ -4,7 +4,7 @@ import { lubecCatchRule } from '../gear/catchLabels'
 import { LubecFightPicture } from './LubecFightPicture'
 import { LubecFightCardWords, LubecFightGlyph } from './LubecFightWeaponContent'
 import { lubecFightAttacks, lubecFightCells, lubecFightFists, type LubecFightCell } from './lubecFightWeapons'
-import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID, lubecCombatantGear, lubecCombatantHands, lubecCombatantWielder, lubecMayKick, lubecOpenAttacks, type LubecFightRequest } from './lubecFightRequest'
+import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID, lubecCombatantGear, lubecCombatantWielder, lubecMayKick, lubecOpenAttacks, lubecRequestHands, type LubecFightRequest } from './lubecFightRequest'
 
 type HandsProps = { request: LubecFightRequest; onInventory: (hands: LubecHands) => void; onWeapon: (id: string) => void; readOnly?: boolean; weaponLocked?: boolean; /** Offer maneuvers, which take no hand: only a round's Declare can resolve one. */ maneuvers?: boolean }
 type HandOption = { cell: LubecFightCell; hands: LubecHands; weaponId: string | null; refused: string | null }
@@ -16,8 +16,8 @@ const weaponOf = (cell: LubecFightCell): string | null => cell.unusable ? null :
 /** Why every use of this hand's weapon is closed from where the fighters are, or null when one is open. */
 function refusedWhy(request: LubecFightRequest, weaponId: string | null): string | null {
   if (weaponId === null || !request.refuseAttack) return null
-  const uses = lubecFightAttacks(lubecCombatantGear(request.attacker), weaponId, lubecMayKick(request), lubecCombatantHands(request.attacker))
-  const { open, refused } = lubecOpenAttacks(request, uses)
+  const uses = lubecFightAttacks(lubecCombatantGear(request.attacker), weaponId, lubecMayKick(request), lubecRequestHands(request))
+  const { open, refused } = lubecOpenAttacks(request, uses, weaponId)
   return uses.length && !open.length ? refused!.brief : null
 }
 
@@ -57,8 +57,8 @@ function EmptyHandWords({ cell, refused }: { cell: LubecFightCell; refused: stri
 /** Kick needs no hand, so it stays available with full hands to anyone who may kick. */
 function FullHandsKick({ request, onWeapon, readOnly, weaponLocked }: Omit<HandsProps, 'onInventory'>) {
   const attacker = request.attacker
-  const fists = lubecFightFists(lubecCombatantGear(attacker), lubecCombatantWielder(attacker), lubecMayKick(request), lubecCombatantHands(attacker))
-  if (!fists.offered || lubecFreeHands(lubecCombatantGear(attacker), lubecCombatantHands(attacker)) > 0) return null
+  const fists = lubecFightFists(lubecCombatantGear(attacker), lubecCombatantWielder(attacker), lubecMayKick(request), lubecRequestHands(request))
+  if (!fists.offered || lubecFreeHands(lubecCombatantGear(attacker), lubecRequestHands(request)) > 0) return null
   if (refusedWhy(request, LUBEC_FISTICUFFS_ID)) return null
   return <button className="btn line small" type="button" disabled={readOnly || weaponLocked} aria-pressed={request.weaponItemId === LUBEC_FISTICUFFS_ID} onClick={() => onWeapon(LUBEC_FISTICUFFS_ID)}>Kick with full hands</button>
 }
@@ -66,7 +66,7 @@ function FullHandsKick({ request, onWeapon, readOnly, weaponLocked }: Omit<Hands
 /** Hand cards choose an attack source. Inventory is a separate, explicit navigation action. */
 export function LubecFightHands({ request, onInventory, onWeapon, readOnly, weaponLocked, maneuvers }: HandsProps) {
   const [pickedHand, setPickedHand] = useState<LubecHands>('left')
-  const options = lubecFightCells(lubecCombatantGear(request.attacker), lubecCombatantWielder(request.attacker), lubecCombatantHands(request.attacker)).map(handOption(request))
+  const options = lubecFightCells(lubecCombatantGear(request.attacker), lubecCombatantWielder(request.attacker), lubecRequestHands(request)).map(handOption(request))
   const free = options.filter((option) => option.cell.kind === 'free')
   const freeHand = free.find((option) => option.hands === pickedHand) ?? free[0]
   const inventoryHand = options.find((option) => selectedHand(option, request.weaponItemId, freeHand)) ?? options[0]

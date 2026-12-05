@@ -2,7 +2,7 @@ import { combatIncapacity, combatSkipsStages } from '../engine/inputs'
 import { StageLossNotice } from './StageLossNotice'
 import type { ReactNode } from 'react'
 import type { Combatant, CombatDeclaration, CombatState } from '../engine/types'
-import { atkWords, combatantName, heldItemName, type CombatViewer } from './attackWords'
+import { atkWords, combatantName, heldItemName, maneuverVerb, type CombatViewer } from './attackWords'
 import { declarationShort, declarationText, declaredAt, miniParts, slowestFirst, declaredUse, viewerKeys } from './declarationsModel'
 import { CombatPanel } from './CombatParts'
 import { settledEmpty } from '../engine/declare'
@@ -30,8 +30,10 @@ export function DeclarationWords({ state, declaration }: { state: CombatState; d
   const { frozen, aim } = declaration
   const atk = atkWords(frozen!)
   const lines = declaration.lines.length ? <>{atk ? '; ' : ' '}{lineWords(state, declaration)}</> : null
-  const use = frozen!.choice.maneuver
+  const maneuver = frozen!.choice.maneuver
+  const use = maneuver === 'disarm'
     ? <>{frozen!.choice.name} <Name state={state} keyOf={aim!.targetKey} />&apos;s {heldItemName(state, aim!.targetKey, aim!.targetItemId)}</>
+    : maneuver ? <>{maneuverVerb(maneuver, frozen!.choice.name)} <Name state={state} keyOf={aim!.targetKey} /></>
     : <>{declaredUse(frozen!)} at <Name state={state} keyOf={aim!.targetKey} /></>
   return <>{use}.{atk ? ` ${atk}` : ''}{lines}{atk || lines ? '.' : ''}</>
 }

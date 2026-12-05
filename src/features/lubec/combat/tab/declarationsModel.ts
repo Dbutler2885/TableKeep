@@ -1,6 +1,6 @@
 import { settledEmpty } from '../engine/declare'
 import type { Combatant, CombatDeclaration, CombatFrozenAim, CombatState } from '../engine/types'
-import { atkWords, combatantName, controlsAttacker, heldItemName, type CombatViewer } from './attackWords'
+import { atkWords, combatantName, controlsAttacker, heldItemName, maneuverWords, type CombatViewer } from './attackWords'
 
 type MiniPart = { kind: string; width: number }
 
@@ -37,7 +37,8 @@ export const declaredUse = (frozen: CombatFrozenAim): string =>
 /** "a slash at you", or a Disarm's "a Disarm of your Knife". */
 function attackedWith(state: CombatState, declaration: CombatDeclaration): string {
   const { frozen, aim } = declaration
-  if (frozen!.choice.maneuver) return `a ${frozen!.choice.name} of your ${heldItemName(state, aim!.targetKey, aim!.targetItemId)}`
+  if (frozen!.choice.maneuver === 'disarm') return `a ${frozen!.choice.name} of your ${heldItemName(state, aim!.targetKey, aim!.targetItemId)}`
+  if (frozen!.choice.maneuver) return `a ${frozen!.choice.name}`
   return `a ${frozen!.choice.name.toLowerCase()} at you`
 }
 
@@ -45,7 +46,7 @@ function attackedWith(state: CombatState, declaration: CombatDeclaration): strin
 export function declaredAttack(state: CombatState, declaration: CombatDeclaration): string {
   const { frozen, aim } = declaration
   const target = combatantName(state, aim!.targetKey)
-  if (frozen!.choice.maneuver) return `${frozen!.choice.name} ${target}'s ${heldItemName(state, aim!.targetKey, aim!.targetItemId)}`
+  if (frozen!.choice.maneuver) return maneuverWords(state, frozen!, aim!)
   return `${declaredUse(frozen!)} at ${target}`
 }
 

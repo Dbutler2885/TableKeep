@@ -3,7 +3,7 @@ import type { LubecHands } from '../../ruleSets/lubec/gear/held'
 import { LubecFightWearingContent } from './LubecFightTargetContent'
 import { lubecFightAttacks } from './lubecFightWeapons'
 import { LubecFightHands } from './LubecFightHands'
-import { lubecCombatantFace, lubecCombatantGear, lubecCombatantHands, lubecCombatantKey, lubecMayKick, lubecOpenAttacks, lubecTargetChoices, type LubecRefusal, type LubecFightRequest, type LubecCombatant } from './lubecFightRequest'
+import { lubecCombatantFace, lubecCombatantGear, lubecCombatantKey, lubecMayKick, lubecOpenAttacks, lubecRequestHands, lubecTargetChoices, type LubecRefusal, type LubecFightRequest, type LubecCombatant } from './lubecFightRequest'
 import { lubecTargetTiles } from './lubecTargetTiles'
 import './lubecFightWindowContent.css'
 
@@ -78,8 +78,8 @@ function noAttackWords(refused: LubecRefusal | null): string {
 }
 
 function WindowAttacks({ request, onAttack, readOnly, weaponLocked }: WindowProps) {
-  const uses = lubecFightAttacks(lubecCombatantGear(request.attacker), request.weaponItemId ?? null, lubecMayKick(request), lubecCombatantHands(request.attacker))
-  const { open: attacks, refused } = lubecOpenAttacks(request, uses)
+  const uses = lubecFightAttacks(lubecCombatantGear(request.attacker), request.weaponItemId ?? null, lubecMayKick(request), lubecRequestHands(request))
+  const { open: attacks, refused } = lubecOpenAttacks(request, uses, request.weaponItemId)
   return <div>
     <span className="label">Attack</span>
     <div className="modes" role="radiogroup" aria-label="Attack">
@@ -106,8 +106,17 @@ const attackChecked = (request: LubecFightRequest, attacks: readonly LubecAttack
 const attackId = (request: LubecFightRequest, attacks: readonly LubecAttackChoice[]): string | undefined =>
   request.attackId ?? (attacks.length === 1 ? attacks[0].id : undefined)
 
+/** What each maneuver does, on its card. */
+const MANEUVER_WORDS: Readonly<Record<string, string>> = {
+  disarm: 'No hand needed: Strength decides it',
+  clinch: 'Grab with a free hand: Strength decides how tight',
+  tighten: 'Squeeze: Impact adds to the Hold Level',
+  release: 'Let go on your turn: no roll',
+  breakFree: 'Impact comes off the Hold Level: at 0 you are free',
+}
+
 function attackWords(attack: LubecAttackChoice): string {
-  if (attack.maneuver) return 'No hand needed: Strength decides it'
+  if (attack.maneuver) return MANEUVER_WORDS[attack.maneuver] ?? 'Strength decides it'
   if (attack.firearm) return 'A firearm: no Defense'
   return attack.ranged ? 'A thrown object: Defense works against it' : 'Defense works in a fight up close'
 }

@@ -25,9 +25,29 @@ const BANNERS: Readonly<Record<string, (words: Words) => Banner>> = {
     ? { tone: 'out', title: `Interrupted: ${w.out ? w.attacker : w.target} is Out`, text: 'Out before the result: nothing moves, and the rolls stand as they were.' }
     : { tone: 'out', title: `Stopped: ${w.attacker} is Out`, text: lands(w).trim() }),
   stopped: (w) => ({ tone: 'safe', title: 'Stopped', text: w.attack.maneuver?.result ?? `${w.target}'s Defense stops it before Strength.` }),
-  succeeded: (w) => ({ tone: 'hit', title: `Disarmed: ${w.target}`, text: w.attack.maneuver!.result! }),
-  failed: (w) => ({ tone: 'safe', title: `${w.target} keeps hold`, text: w.attack.maneuver!.result! }),
+  succeeded: (w) => ({ tone: 'hit', title: succeededTitle(w), text: w.attack.maneuver!.result! }),
+  failed: (w) => ({ tone: 'safe', title: failedTitle(w), text: w.attack.maneuver!.result! }),
+  released: (w) => ({ tone: 'safe', title: `${w.attacker} lets go`, text: w.attack.maneuver!.result! }),
   manual: (w) => ({ tone: '', title: 'The GM records this wound', text: `${tableName(w.attack.impact!.table)} table, ${locName(w.attack.landing!.part!).toLowerCase()}, Impact ${w.attack.impact!.total}.${lands(w)}` }),
+}
+
+/** A maneuver's headline when it worked, by what it was. */
+function succeededTitle(w: Words): string {
+  switch (w.attack.frozen!.choice.maneuver) {
+    case 'clinch': return `Clinched: ${w.target}`
+    case 'tighten': return 'Hold tightened'
+    case 'breakFree': return (w.attack.maneuver?.hold?.level ?? 0) <= 0 ? `${w.attacker} broke free` : 'Hold loosened'
+    default: return `Disarmed: ${w.target}`
+  }
+}
+
+/** A maneuver's headline when Impact came to nothing, by what it was; Break Free reaches Strength only with Quality left, so it always takes something off. */
+function failedTitle(w: Words): string {
+  switch (w.attack.frozen!.choice.maneuver) {
+    case 'clinch': return `${w.target} slips free`
+    case 'tighten': return 'No tighter'
+    default: return `${w.target} keeps hold`
+  }
 }
 
 /** Impact armor brought to 0 says how much the armor took; a table row with no wound keeps the plain words. */

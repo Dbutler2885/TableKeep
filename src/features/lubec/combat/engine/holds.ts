@@ -7,7 +7,8 @@ import { attackAt, attackRepair, combatantOf, combatSheetOf } from './attackPart
 import type { CombatLog } from './combatFeedback'
 import { requireLiveContext } from './context'
 import { CLINCH_ROWS, HANDS, holdRow, holdWords, levelFor, rowsAt, tierOf, type CombatHoldRow } from './holdRows'
-import { combatHands } from './inputModifiers'
+import { combatHands, type CombatInputRound } from './inputModifiers'
+import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
 import { droppableHands, freeHands, pairOf } from './pairs'
 import type { CombatAttack, CombatFight, CombatGripMode, CombatHand, CombatHandler, CombatManeuver, CombatPair, CombatPlan, CombatState } from './types'
 
@@ -117,7 +118,7 @@ export function settleTighten(state: CombatState, attack: CombatAttack, impact: 
   if (rowsAt('clinch', level).some((row) => row.id === pair.row)) {
     const hold = { before: pair.level, level, row: pair.row }
     const next = { ...pair, level }
-    return { state: closeWith(withPair(state, next), attack, 'succeeded', { impact, hold, result: `Tightened: ${levelWords(hold)}, ${holdRow(pair.row).label}.` }), logs: [] }
+    return { state: closeWith(withPair(state, next), attack, 'succeeded', { impact, hold, result: `${levelWords(hold)}, ${holdRow(pair.row).label}.` }), logs: [] }
   }
   return { state: gripStep(state, attack, level, attack.attackerKey, 'tighten', impact), logs: [] }
 }
@@ -141,7 +142,7 @@ export function settleBreakFree(state: CombatState, attack: CombatAttack, impact
   const row = same ?? rows[0]
   const next: CombatPair = { ...pair, level, row: row.id, holderHands: pair.holderHands.slice(0, row.holderHands), pinned: row.pins === 2 ? [...HANDS] : row.pins === 0 ? [] : pair.pinned }
   const hold = { before: pair.level, level, row: row.id }
-  return { state: closeWith(withPair(state, next), attack, 'succeeded', { impact, hold, result: `Loosened: ${levelWords(hold)}, ${row.label}. ${held} is still held.` }), logs: [] }
+  return { state: closeWith(withPair(state, next), attack, 'succeeded', { impact, hold, result: `${levelWords(hold)}, ${row.label}. ${held} is still held.` }), logs: [] }
 }
 
 /** Voluntary Release (R4.6): the holder's Action on their own turn; the hold ends and both fighters stand free. */
@@ -174,22 +175,31 @@ function dropAll(state: CombatState, gear: LubecGear, itemIds: readonly string[]
 
 const holderOfGrip = (attack: CombatAttack): string => attack.maneuver?.grip?.holderKey ?? ''
 
+/**
+ * What the holder's grip may take now, read from the hands on their sheet: the card offers these and the command
+ * checks against them. A hold's own hands count as free, since the new grip replaces it.
+ */
+export function gripChoices(state: CombatState, attack: CombatAttack, sheet: LubecCharacterSheet, context: CombatInputRound) {
+  const { level, holderKey, mode } = attack.maneuver!.grip!
+  const current = mode === 'new' ? null : pairOf(state, holderKey)
+  if (mode !== 'new' && !current) throw new Error('That hold has ended.')
+  const limits = combatHands(sheet, context)
+  const free = freeHands(sheet.gear, limits)
+  return { mode, current, limits, free, options: gripOptions({ mode, rolled: level, current, free, droppable: droppableHands(sheet.gear, limits) }) }
+}
+
 const sameItems = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id))
 
 /** The holder's grip: the row, the arm, and any free drop its hands need, checked against the hands as they are now. */
 const grip: CombatHandler = (command, records, authority) => {
   const fight = requireLiveContext(command, records, authority)
   const attack = attackAt(fight.state, command, 'grip', holderOfGrip)
-  const { level, holderKey, mode } = attack.maneuver!.grip!
-  const holder = combatantOf(fight.state, holderKey)
+  const holder = combatantOf(fight.state, holderOfGrip(attack))
+  const holderKey = holder.key
   const record = combatSheetOf(records, holder)
   const repair = attackRepair(holder, record)
   if (repair) throw new Error(repair)
-  const current = mode === 'new' ? null : pairOf(fight.state, holderKey)
-  if (mode !== 'new' && !current) throw new Error('That hold has ended.')
-  const limits = combatHands(record!.sheet, { fightId: command.envelope.fightId, round: fight.state.round })
-  const free = freeHands(record!.sheet.gear, limits)
-  const options = gripOptions({ mode, rolled: level, current, free, droppable: droppableHands(record!.sheet.gear, limits) })
+  const { mode, current, limits, free, options } = gripChoices(fight.state, attack, record!.sheet, { fightId: command.envelope.fightId, round: fight.state.round })
   const chosen = options.find((option) => option.row === command.payload.row)
   if (!chosen) throw new Error('Choose one of the holds offered.')
   if (chosen.drop === null) throw new Error(`${holder.name} has no usable hands for that hold.`)
@@ -205,7 +215,8 @@ const grip: CombatHandler = (command, records, authority) => {
   const hold = { ...(current ? { before: current.level } : {}), level: pair.level, row: pair.row }
   const held = nameOf(fight.state, pair.heldKey)
   const result = mode === 'new' ? `${holder.name} has ${held} in a Clinch: ${holdWords(pair)}.` : `${levelWords(hold)}: ${holdWords(pair)}.`
-  const state = closeWith(withPair(dropped.state, pair), attack, 'succeeded', { hold, result })
+  // The grip stays on the closed attack, so the table can still read which choice it was.
+  const state = closeWith(withPair(dropped.state, pair), attack, 'succeeded', { hold, result, grip: attack.maneuver!.grip })
   const dropLogs: CombatLog[] = dropped.names.map((name) => ({ event: `${holder.name} dropped the ${name} on the Floor, free, to take the hold.`, actor: holderKey }))
   const plan: CombatPlan = { fight: { ...fight, state } as CombatFight, items: [], logs: [...dropLogs, { event: result, actor: holderKey }] }
   return chosen.drop.length ? { ...plan, sheets: [{ selection: { kind: holder.kind, sheetId: holder.sheetId }, gear: dropped.gear }] } : plan

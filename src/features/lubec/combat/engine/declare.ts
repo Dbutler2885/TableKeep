@@ -109,15 +109,21 @@ function attackDeclaration(fight: CombatFight, declarer: Combatant, record: Comb
 
 const nameOf = (state: CombatState, key: string): string => combatantOf(state, key).name
 
+/** "Slash at Roy", or a hold maneuver as the table says it: "Clinch Roy", "Break Free of Roy". */
+const HOLD_USES: Readonly<Record<string, string>> = { clinch: 'Clinch', tighten: 'Tighten on', release: 'Release', breakFree: 'Break Free of' }
+const usedOn = (choice: { name: string; maneuver?: string }, target: string): string =>
+  (choice.maneuver && HOLD_USES[choice.maneuver] ? `${HOLD_USES[choice.maneuver]} ${target}` : `${choice.name} at ${target}`)
+
 function declaredLog(state: CombatState, declarer: Combatant, declaration: CombatDeclaration): CombatLog {
   const line = declaration.lines[0]
   const defense = line ? `Defense ${line.amount} against ${nameOf(state, line.against)}` : 'no Defense'
   if (declaration.full) return { event: `${declarer.name} declared Full Defense, no attack: ${defense}.`, actor: declarer.key }
   const { aim, frozen } = declaration
-  const event = `${declarer.name} declared: ${frozen!.choice.name} at ${nameOf(state, aim!.targetKey)}, ATK ${frozen!.attack}, ${defense}.`
+  const use = usedOn(frozen!.choice, nameOf(state, aim!.targetKey))
+  const event = `${declarer.name} declared: ${use}, ATK ${frozen!.attack}, ${defense}.`
   // An NPC's maneuver numbers are the GM's (R6.2): the table hears what was declared, the GM's log keeps the attack number.
   if (declarer.kind !== 'npc' || !frozen!.choice.maneuver) return { event, actor: declarer.key }
-  return { event: `${declarer.name} declared: ${frozen!.choice.name} at ${nameOf(state, aim!.targetKey)}, ${defense}.`, actor: declarer.key, detail: { event } }
+  return { event: `${declarer.name} declared: ${use}, ${defense}.`, actor: declarer.key, detail: { event } }
 }
 
 /** The GM's NPC choice is final; player choices keep their turn while awaiting approval. */

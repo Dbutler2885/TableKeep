@@ -1,5 +1,6 @@
 import type { CombatAttack, Combatant, CombatState } from '../engine/types'
 import { isRoundAttack } from '../engine/roundAttacks'
+import { holdChoices, holdStatus } from '../engine/pairs'
 import type { AttackGone } from './attackWindowModel'
 import { combatantName } from './attackWords'
 import type { SlotNotice } from './CombatParts'
@@ -10,6 +11,10 @@ const notice = (key: string, tone: SlotNotice['tone'], role: SlotNotice['role'],
   ({ key, tone, role, body: <><b>{lead}</b>{rest ? ` ${rest}` : ''}</>, words: rest ? `${lead} ${rest}` : lead })
 
 type Context = NoticeInputs & { declared: boolean }
+
+/** The hold this fighter is in, and what it leaves them to choose (R6.3). */
+export const holdNotice = (state: CombatState, fighter: Combatant): SlotNotice =>
+  notice('hold', 'cool', 'status', `${holdStatus(state, fighter.key)}.`, holdChoices(state, fighter.key)!)
 type Rule = { when: (context: Context) => boolean; make: (context: Context) => SlotNotice }
 
 const grantWords = ({ gm, attacker }: Context) => (gm ? `${attacker.name} has a Sneak Attack.` : 'The GM granted you a Sneak Attack.')
@@ -23,6 +28,7 @@ const RULES: readonly Rule[] = [
   { when: (c) => Boolean(c.aimRefusal) && !(c.declared && c.gone.position), make: (c) => notice('aim-refused', 'cool', 'status', c.aimRefusal!) },
   { when: (c) => Boolean(c.attack.repair), make: (c) => notice('repair', 'hot', 'alert', 'Waiting for a repair.', `${c.attack.repair} Nothing has been spent or rolled.`) },
   { when: (c) => Boolean(c.reach), make: (c) => notice('reach', 'cool', 'status', c.reach!) },
+  { when: (c) => holdStatus(c.state, c.attacker.key) !== null, make: (c) => holdNotice(c.state, c.attacker) },
   { when: (c) => !c.declared, make: (c) => notice('granted', 'cool', undefined, grantWords(c)) },
 ]
 

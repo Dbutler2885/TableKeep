@@ -31,10 +31,10 @@ export function WaitWords({ state, owner, what }: Omit<WaitProps, 'controls'>) {
   return <span className="plain-roll">{combatant.kind === 'npc' ? `Waiting for the GM to roll ${combatant.name}'s ${what}` : `Waiting for ${combatant.name} to roll`}</span>
 }
 
-export function ActFor({ state, controls, owner }: Omit<WaitProps, 'what'>) {
+export function ActFor({ state, controls, owner, verb = 'Roll' }: Omit<WaitProps, 'what'> & { verb?: string }) {
   const combatant = combatantOf(state, owner)
   if (!controls?.isGm || combatant.kind !== 'character') return null
-  return <p className="note"><button type="button" className="linkish" onClick={() => controls.onActFor(owner)}>Away from the table? Roll for {combatant.name}</button></p>
+  return <p className="note"><button type="button" className="linkish" onClick={() => controls.onActFor(owner)}>Away from the table? {verb} for {combatant.name}</button></p>
 }
 
 export function Waiting(props: WaitProps) {

@@ -1,7 +1,8 @@
 import { Fragment } from 'react'
 import { lubecCurrentValue } from '../../../ruleSets/lubec/derivations'
 import { signed } from '../engine/attackFlow'
-import type { CombatAttack } from '../engine/types'
+import { pairOf } from '../engine/pairs'
+import type { CombatAttack, CombatState } from '../engine/types'
 import { SegmentRoll } from './AttackBar'
 import { disarmItemName } from './attackWords'
 import { contestChips, contestTitle, isHidden } from './resultSequence'
@@ -61,7 +62,7 @@ function ContestSide({ props, side }: { props: StepProps; side: Side }) {
   const key = keyOf(attack, side)
   return (
     <section className="contest-side" aria-label={`${nameOf(state, key)}, ${side === 'attacker' ? 'attacking' : 'resisting'}`}>
-      <p className="contest-who"><b>{nameOf(state, key)}</b><small>{side === 'attacker' ? 'Attacking' : 'Resisting'}</small></p>
+      <p className="contest-who"><b>{nameOf(state, key)}</b><small>{side === 'target' ? 'Resisting' : attack.frozen!.choice.maneuver === 'breakFree' ? 'Breaking free' : 'Attacking'}</small></p>
       <p className="say"><b>{contestTitle(side, attack.maneuver?.[side], side === 'target' && attack.maneuver?.targetIdle === true)}</b></p>
       <SideRoll props={props} side={side} />
       {/* The GM may roll for an absent player only on that side's own turn. */}
@@ -84,17 +85,34 @@ const theStack = (name: string): string => (/^\d+ × /.test(name) ? name : `the 
 
 const TONES: Readonly<Record<string, string>> = { succeeded: 'ok', failed: 'bad', interrupted: 'bad' }
 
-/** Both Strength rolls side by side, the comparison, and what it did. */
+/** The Hold Level the maneuver started from: as it was recorded once it settled, else the hold as it stands. */
+const levelBefore = (state: CombatState, attack: CombatAttack): number | null =>
+  attack.maneuver?.hold?.before ?? pairOf(state, attack.attackerKey)?.level ?? null
+
+/** What Impact does, by maneuver, in one line over the rolls. */
+function contestWhy(state: CombatState, attack: CombatAttack): string {
+  const attacker = nameOf(state, attack.attackerKey)
+  const target = nameOf(state, attack.aim!.targetKey)
+  const level = levelBefore(state, attack)
+  switch (attack.frozen!.choice.maneuver) {
+    case 'clinch': return `Impact 1 or more gets ${attacker} a hold on ${target}, at that Hold Level.`
+    case 'tighten': return `Impact 1 or more adds to the Hold Level${level === null ? '' : ` of ${level}`}; anything less leaves the hold as it is.`
+    case 'breakFree': return `${attacker}'s Impact comes off the Hold Level${level === null ? '' : ` of ${level}`}; at 0 the Clinch ends. ${target} rolls nothing.`
+    default: return `Impact 1 or more knocks ${theStack(disarmItemName(state, attack))} out of ${target}'s hands, onto the Floor.`
+  }
+}
+
+/** Both Strength rolls side by side, the comparison, and what it did; a Break Free's one roll on its own. */
 export function ContestStep(props: StepProps) {
   const { state, attack } = props
-  const target = nameOf(state, attack.aim!.targetKey)
   const result = attack.maneuver?.result
+  const oneSided = attack.frozen!.choice.maneuver === 'breakFree'
   return (
     <>
-      <p className="check-why">Impact 1 or more knocks {theStack(disarmItemName(state, attack))} out of {target}&apos;s hands, onto the Floor.</p>
-      <div className="contest">
+      <p className="check-why">{contestWhy(state, attack)}</p>
+      <div className={`contest${oneSided ? ' one-sided' : ''}`}>
         <ContestSide props={props} side="attacker" />
-        <ContestSide props={props} side="target" />
+        {oneSided ? null : <ContestSide props={props} side="target" />}
       </div>
       <ContestChips state={state} attack={attack} />
       {result ? <p className={`verdict ${TONES[attack.outcome ?? ''] ?? 'neutral'}`}>{result}</p> : null}

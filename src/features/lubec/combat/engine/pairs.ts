@@ -175,11 +175,23 @@ export function settlePairs(state: CombatState): { state: CombatState; logs: Com
 }
 
 /** A hold as the table reads it, from one side: "Holding Roy · Clinch 4 · Arm tied up (left arm pinned)". */
-export function pairWords(state: CombatState, key: string): string | null {
+export function holdStatus(state: CombatState, key: string): string | null {
   const pair = pairOf(state, key)
   if (!pair) return null
   const partner = nameIn(state, partnerIn(pair, key))
   return `${roleIn(pair, key) === 'holder' ? 'Holding' : 'Held by'} ${partner} · ${holdWords(pair)}`
+}
+
+/** What this fighter's role and row leave them to choose, in the words of the menus (R4.2, R6.3). */
+export function holdChoices(state: CombatState, key: string): string | null {
+  const pair = pairOf(state, key)
+  if (!pair) return null
+  const row = holdRow(pair.row)
+  if (roleIn(pair, key) === 'holder') {
+    return row.holderAttacks ? 'Tighten, Release, Full Defense, or Attack at Disadvantage with a free hand.' : `Tighten, Release or Full Defense: the ${row.label} takes both hands.`
+  }
+  if (pair.pinned.length === 2) return 'Both arms are pinned: Break Free is the only choice.'
+  return `Break Free, or Attack at Disadvantage with a ${pair.pinned.length ? 'free arm' : 'free hand'}. No Full Defense while held.`
 }
 
 /** The Movement choices a hold forbids: a Clinch Held cannot Run, move evasively, Stand or Leave (R2.1). */

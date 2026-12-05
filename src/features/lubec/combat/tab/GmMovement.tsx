@@ -1,6 +1,7 @@
+import { holdMovementRefusal } from '../engine/pairs'
 import { downCards } from '../engine/down'
 import { useState } from 'react'
-import type { Combatant, CombatMovement, CombatState } from '../engine/types'
+import type { Combatant, CombatMovement, CombatMovementChoice, CombatState } from '../engine/types'
 import type { MovementPick } from './attackCommands'
 import { combatFloorRows } from './combatFloorRows'
 import { PhaseStepper } from './CombatMiddles'
@@ -14,8 +15,12 @@ import { LUBEC_FREE_MOVEMENT, type LubecMovementLimits } from '../../../ruleSets
 
 const PICKUP = 'pickup:'
 
-/** The GM's choices for an NPC: Pick up names its Floor row when there is more than one; a card that forbids Run, Evasive or Stand takes it off the list. */
-function npcOptions(state: CombatState, down = false, limits: LubecMovementLimits = LUBEC_FREE_MOVEMENT): (readonly [string, string])[] {
+/** The GM's choices for an NPC: Pick up names its Floor row when there is more than one; a card or a hold that forbids a choice takes it off the list. */
+function npcOptions(state: CombatState, key: string, down = false, limits: LubecMovementLimits = LUBEC_FREE_MOVEMENT): (readonly [string, string])[] {
+  return allNpcOptions(state, down, limits).filter(([value]) => value.startsWith(PICKUP) || !holdMovementRefusal(state, key, value as CombatMovementChoice))
+}
+
+function allNpcOptions(state: CombatState, down: boolean, limits: LubecMovementLimits): (readonly [string, string])[] {
   const rows = combatFloorRows(state.floor)
   const pickups = rows.map((row) => [`${PICKUP}${row.recordIds[0]}`, rows.length === 1 ? 'Pick up' : `Pick up: ${row.item.name}`] as const)
   if (down) return [['stay', 'Stay down'], ...(limits.stand ? [] : [['stand', 'Stand'] as const]), ...pickups, ['leave', MOVEMENT_NAMES.leave]]
@@ -85,7 +90,7 @@ function MovementRows({ roster, state, choices, onChoose, onActFor }: RowsProps)
     if (combatant.outReason !== null) return <OutRow key={combatant.key} combatant={combatant} />
     if (combatant.kind === 'character') return <PlayerRow key={combatant.key} combatant={combatant} onActFor={onActFor} />
     const sheet = movementSheetOf(combatant, roster)
-    const options = npcOptions(state, Boolean(sheet && downCards(sheet, null).length), sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT)
+    const options = npcOptions(state, combatant.key, Boolean(sheet && downCards(sheet, null).length), sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT)
     return <NpcRow key={combatant.key} combatant={combatant} options={options} value={choices[combatant.key] ?? 'stay'} onChoose={(value) => onChoose(combatant.key, value)} />
   }
   const npcs = state.combatants.filter((entry) => entry.kind === 'npc')

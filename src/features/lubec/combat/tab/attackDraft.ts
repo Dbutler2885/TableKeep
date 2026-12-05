@@ -32,17 +32,20 @@ export function initialDraft(attack: CombatAttack, sheet: LubecCharacterSheet | 
   return { targetKey: opponents[0] ?? null, weaponItemId, attackId: sheet ? defaultAttack(sheet, weaponItemId) : null, defense: null }
 }
 
-/** The aim the window sends: a maneuver names what it takes, and nothing else names an item. */
+/** A Disarm names what it knocks loose; no other use names an item. */
+const namesItem = (draft: Pick<AttackDraft, 'weaponItemId' | 'attackId'>): boolean => draft.weaponItemId === LUBEC_MANEUVER_ID && draft.attackId === 'disarm'
+
+/** The aim the window sends: a Disarm names what it takes, and nothing else names an item. */
 export function completeAim(draft: AttackDraft): CombatAim | null {
   const { targetKey, weaponItemId, attackId, defense, targetItemId } = draft
   if (!targetKey || !weaponItemId || !attackId) return null
-  if (weaponItemId !== LUBEC_MANEUVER_ID) return { targetKey, weaponItemId, attackId, defense }
+  if (!namesItem(draft)) return { targetKey, weaponItemId, attackId, defense }
   return targetItemId ? { targetKey, weaponItemId, attackId, defense, targetItemId } : null
 }
 
-/** A maneuver keeps its named item while the target still holds it, else takes the first thing they hold; anything else names none. */
+/** A Disarm keeps its named item while the target still holds it, else takes the first thing they hold; anything else names none. */
 export function withHeldItem(draft: AttackDraft, state: CombatState): AttackDraft {
-  if (draft.weaponItemId !== LUBEC_MANEUVER_ID) return draft.targetItemId == null ? draft : { ...draft, targetItemId: null }
+  if (!namesItem(draft)) return draft.targetItemId == null ? draft : { ...draft, targetItemId: null }
   const held = state.combatants.find((entry) => entry.key === draft.targetKey)?.held ?? []
   const kept = held.some((entry) => entry.itemId === draft.targetItemId)
   return kept ? draft : { ...draft, targetItemId: held[0]?.itemId ?? null }

@@ -31,13 +31,26 @@ export function heldItemName(state: CombatState, targetKey: string, itemId: stri
 }
 const heldName = (state: CombatState, aim: CombatAim): string => heldItemName(state, aim.targetKey, aim.targetItemId)
 
+/** How a hold maneuver reads before its target's name: "Clinch Roy", "Break Free of Roy". */
+const HOLD_VERBS: Readonly<Record<string, string>> = { clinch: 'Clinch', tighten: 'Tighten on', release: 'Release', breakFree: 'Break Free of' }
+
+/** The verb a maneuver puts before its target's name; a Disarm names the item after it instead. */
+export const maneuverVerb = (maneuver: string, name: string): string => HOLD_VERBS[maneuver] ?? name
+
+/** "Disarm Wayne's Knife", "Clinch Roy" or "Break Free of Roy". */
+export function maneuverWords(state: CombatState, frozen: CombatFrozenAim, aim: CombatAim): string {
+  const maneuver = frozen.choice.maneuver!
+  const target = combatantName(state, aim.targetKey)
+  return maneuver === 'disarm' ? `${frozen.choice.name} ${target}'s ${heldName(state, aim)}` : `${maneuverVerb(maneuver, frozen.choice.name)} ${target}`
+}
+
 /** "ATK 36", or nothing for an NPC's maneuver, whose number the GM keeps (R6.2). */
 export const atkWords = (frozen: CombatFrozenAim): string | null => (frozen.attack === undefined ? null : `ATK ${frozen.attack}`)
 
 export function attackLine(state: CombatState, attack: CombatAttack): string {
   const { aim, frozen } = attack
   if (!aim || !frozen) return 'Choosing a target and a weapon.'
-  const what = frozen.choice.maneuver ? `${frozen.choice.name} ${combatantName(state, aim.targetKey)}'s ${heldName(state, aim)}` : `${frozen.choice.name} with ${frozen.weaponName} at ${combatantName(state, aim.targetKey)}`
+  const what = frozen.choice.maneuver ? maneuverWords(state, frozen, aim) : `${frozen.choice.name} with ${frozen.weaponName} at ${combatantName(state, aim.targetKey)}`
   // An NPC's maneuver number is the GM's (R6.2): the table's copy has none to show.
   if (frozen.attack === undefined) return `${what}${defenseWords(state, aim.defense).replace(/^; /, '. ')}.`
   const number = rollNumber(state, aim, frozen, attack.range)

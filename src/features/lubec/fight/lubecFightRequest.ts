@@ -32,13 +32,15 @@ export type LubecFightRequest = {
   targetDown?: boolean
   /** The Combat tab's reason an attack cannot be made from where the fighters are, or null when it can. */
   refuseAttack?: LubecAttackRefusal
+  /** The Combat tab's reading of the attacker's hands, with any hold's occupation; otherwise the sheet's own. */
+  hands?: LubecHandLimits
 }
 
 /** Why an attack use is closed: the whole sentence, and a few words for a weapon card. */
 export type LubecRefusal = { words: string; brief: string }
 
-/** Why an attack use is not open to this attacker against this target now, or null when it is. */
-export type LubecAttackRefusal = (attack: LubecAttackChoice) => LubecRefusal | null
+/** Why an attack use, of the weapon with this id when it has one, is not open to this attacker against this target now, or null when it is. */
+export type LubecAttackRefusal = (attack: LubecAttackChoice, weaponItemId?: string | null) => LubecRefusal | null
 
 export type LubecFightHost = {
   open: (request: LubecFightRequest) => void
@@ -78,6 +80,9 @@ export const lubecCombatantGear = (c: LubecCombatant): LubecGear => lubecCombata
 /** The hands a combatant can use, from their sheet's active cards; both, without a sheet to read. */
 export const lubecCombatantHands = (c: LubecCombatant): LubecHandLimits => lubecHandLimits(lubecCombatantRecord(c)?.lubec.effects ?? [])
 
+/** The hands the request's attacker can use: the host's reading when it gives one. */
+export const lubecRequestHands = (request: Pick<LubecFightRequest, 'attacker' | 'hands'>): LubecHandLimits => request.hands ?? lubecCombatantHands(request.attacker)
+
 /** A combatant's Strength and Handle; holes without a sheet to read. */
 export function lubecCombatantWielder(c: LubecCombatant): LubecWielder {
   const record = lubecCombatantRecord(c)
@@ -92,8 +97,8 @@ export function lubecCombatantFightingTraining(c: LubecCombatant): boolean {
 }
 
 /** The uses of this weapon the Combat tab leaves open, and the first reason one was closed. */
-export function lubecOpenAttacks(request: Pick<LubecFightRequest, 'refuseAttack'>, attacks: readonly LubecAttackChoice[]): { open: LubecAttackChoice[]; refused: LubecRefusal | null } {
-  const reasons = attacks.map((attack) => request.refuseAttack?.(attack) ?? null)
+export function lubecOpenAttacks(request: Pick<LubecFightRequest, 'refuseAttack'>, attacks: readonly LubecAttackChoice[], weaponItemId?: string | null): { open: LubecAttackChoice[]; refused: LubecRefusal | null } {
+  const reasons = attacks.map((attack) => request.refuseAttack?.(attack, weaponItemId) ?? null)
   return { open: attacks.filter((_, index) => reasons[index] === null), refused: reasons.find((reason) => reason !== null) ?? null }
 }
 

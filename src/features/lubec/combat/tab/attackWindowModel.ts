@@ -10,12 +10,14 @@ import { isRoundAttack } from '../engine/roundAttacks'
 import { combatPosture, postureAllowsAny, postureRefusal, type CombatPosture } from '../engine/posture'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
 import type { LubecAttackRefusal } from '../../fight/lubecFightRequest'
-import { lubecUsableAttacks } from '../../fight/lubecFightWeapons'
+import { lubecFightAttacks, lubecUsableAttacks } from '../../fight/lubecFightWeapons'
 import type { CombatAim, CombatAttack, CombatAttackRange, Combatant, CombatFrozenAim, CombatSheet, CombatState } from '../engine/types'
 import { declaredPostureRefusal } from '../engine/chooseAgain'
 import { attackSegments, completeAim, sameAim, type AttackDraft, type AttackSegments } from './attackDraft'
 import { combatFightCombatant, type CombatRosterRecords } from './combatFightCombatants'
-import { lubecHandLimits } from '../../../ruleSets/lubec/handLimits'
+import { lubecHandLimits, type LubecHandLimits } from '../../../ruleSets/lubec/handLimits'
+import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
+import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal } from '../engine/pairs'
 
 export type AttackReading = { handle: number; skill: CombatAttackSkill | null; total: number; ranged: boolean; choice?: LubecAttackChoice }
 
@@ -25,15 +27,15 @@ export const heldAim = (attack: CombatAttack, aim: CombatAim | null): boolean =>
 const frozenReading = (frozen: CombatFrozenAim): AttackReading =>
   ({ handle: frozen.handle, skill: frozen.skill, total: frozen.total, ranged: frozen.choice.ranged === true, choice: frozen.choice })
 
-function sheetReading(sheet: LubecCharacterSheet, aim: CombatAim, context: { fightId: string; round: number }, mayKick: boolean): AttackReading | null {
-  const reading = combatAttackReading(sheet, combatInputModifiers(sheet, context), aim.weaponItemId, aim.attackId, mayKick)
+function sheetReading(sheet: LubecCharacterSheet, aim: CombatAim, context: { fightId: string; round: number }, mayKick: boolean, hands?: LubecHandLimits): AttackReading | null {
+  const reading = combatAttackReading(sheet, combatInputModifiers(sheet, context), aim.weaponItemId, aim.attackId, mayKick, hands)
   return reading && { handle: reading.handle, skill: reading.skill, total: reading.total, ranged: reading.choice.ranged === true, choice: reading.choice }
 }
 
 /** The frozen numbers once the table holds this exact aim; until then the same reading from the sheet in hand. */
-export function windowReading(attack: CombatAttack, aim: CombatAim | null, sheet: LubecCharacterSheet, context: { fightId: string; round: number }, mayKick: boolean): AttackReading | null {
+export function windowReading(attack: CombatAttack, aim: CombatAim | null, sheet: LubecCharacterSheet, context: { fightId: string; round: number }, mayKick: boolean, hands?: LubecHandLimits): AttackReading | null {
   if (!aim) return null
-  return heldAim(attack, aim) ? frozenReading(attack.frozen!) : sheetReading(sheet, aim, context, mayKick)
+  return heldAim(attack, aim) ? frozenReading(attack.frozen!) : sheetReading(sheet, aim, context, mayKick, hands)
 }
 
 /** A throw or shot rolls only once the GM has ranged the very aim the table holds. */
@@ -75,6 +77,8 @@ export type AttackWindowModel = {
   refusal: string | null
   /** The out-of-reach reminder for this melee aim, or null. */
   reach: string | null
+  /** The attacker's usable hands, with any hold's occupation. */
+  hands: LubecHandLimits
 }
 
 const readable = (entry: LubecCombatant | null): entry is LubecCombatant => entry !== null
@@ -113,6 +117,26 @@ export function postureRefuser(state: CombatState, attacker: Combatant, sheet: L
 /** A weapon card's room: why a melee weapon is closed from the ground. */
 const POSTURE_BRIEF = 'Out of reach from the ground'
 
+/** A weapon card's room: why a use is closed by the hold the attacker is in. */
+const HOLD_BRIEF = 'Not in this hold'
+
+/** The engine's hold rules for this attacker and target, as the picker asks them of each use and weapon (R2.2, R4.2). */
+export function holdRefuser(state: CombatState, attacker: Combatant, sheet: LubecCharacterSheet, target: LubecCombatant | null, hands: LubecHandLimits): LubecAttackRefusal {
+  if (!target) return () => null
+  const targetKey = lubecCombatantKey(target)
+  return (attack, weaponItemId) => {
+    const weapon = attack.maneuver ? LUBEC_MANEUVER_ID : weaponItemId ?? LUBEC_FISTICUFFS_ID
+    const item = sheet.gear.items.find((entry) => entry.id === weapon) ?? null
+    const words = holdRefusal(state, attacker, { targetKey, weaponItemId: weapon, attackId: attack.id, defense: null }, attack, item)
+      ?? (attack.maneuver === 'clinch' ? clinchHandsRefusal(attacker.name, freeHands(sheet.gear, hands).length) : null)
+    return words ? { words, brief: HOLD_BRIEF } : null
+  }
+}
+
+/** Every rule the picker asks of a use: where the fighters are, then any hold. */
+const bothRefusers = (posture: LubecAttackRefusal, hold: LubecAttackRefusal): LubecAttackRefusal =>
+  (attack, weaponItemId) => posture(attack, weaponItemId) ?? hold(attack, weaponItemId)
+
 const lubecCombatantName = (state: CombatState, target: LubecCombatant): string =>
   state.combatants.find((entry) => entry.key === lubecCombatantKey(target))?.name ?? 'the target'
 
@@ -140,14 +164,15 @@ export function attackWindowModel({ state, fightId, attack, attacker, roster, sh
   const targets = postureTargets(state, opponents.map((entry) => combatFightCombatant(entry, roster)).filter(readable), sheet, context)
   const target = windowTarget(targets, draft.targetKey)
   const targetDown = target !== null && targetPosture(state, target, context) === 'prone'
-  const reading = windowReading(attack, aim, sheet, context, combatFightingTraining(sheet) || targetDown)
+  const hands = combatFighterHands(state, attacker.key, sheet, context)
+  const reading = windowReading(attack, aim, sheet, context, combatFightingTraining(sheet) || targetDown, hands)
   const range = heldRange(attack, held)
   const ready = rollReady(attack, aim, reading) && (!isRoundAttack(state, attack) || held)
   const evasion = heldEvasion(state, attack, held)
-  const refuseAttack = postureRefuser(state, attacker, sheet, target, context)
-  const refusal = reading?.choice ? refuseAttack(reading.choice)?.words ?? null : null
+  const refuseAttack = bothRefusers(postureRefuser(state, attacker, sheet, target, context), holdRefuser(state, attacker, sheet, target, hands))
+  const refusal = reading?.choice ? refuseAttack(reading.choice, aim?.weaponItemId)?.words ?? null : null
   const split = refusal ? null : windowSplit(reading, target, draft, range, evasion)
-  return { aim, held, reading, range, evasion, opponents, targets, target, targetDown, refuseAttack, refusal, ready: ready && refusal === null, split, reach: reachReminder(state, attacker.key, draft.targetKey, reading) }
+  return { aim, held, reading, range, evasion, opponents, targets, target, targetDown, refuseAttack, refusal, ready: ready && refusal === null, split, reach: reachReminder(state, attacker.key, draft.targetKey, reading), hands }
 }
 
 /** The attacker's own last hit knocked this target out of striking reach, and this aim is a melee one: a reminder, never a block. */
@@ -162,6 +187,18 @@ export function reachReminder(state: CombatState, attackerKey: string, targetKey
   return `${name} is out of striking reach from your last hit; the GM rules whether this attack reaches.`
 }
 
+/**
+ * The draft's use, kept while it is open to this attacker now; otherwise the weapon's one open use, which the menu shows
+ * as chosen, or none. A held fighter's Maneuver opens only Break Free, so picking Maneuver picks it.
+ */
+export function withOpenAttack(draft: AttackDraft, sheet: LubecCharacterSheet, model: Pick<AttackWindowModel, 'refuseAttack' | 'targetDown' | 'hands'>): AttackDraft {
+  if (!draft.weaponItemId) return draft
+  const uses = lubecFightAttacks(sheet.gear, draft.weaponItemId, combatFightingTraining(sheet) || model.targetDown, model.hands)
+  const open = uses.filter((use) => model.refuseAttack(use, draft.weaponItemId) === null)
+  if (open.some((use) => use.id === draft.attackId)) return draft
+  return { ...draft, attackId: open.length === 1 ? open[0].id : null }
+}
+
 /** What has gone since Declare, which is all a round's attacker may choose again. */
 export type AttackGone = { target: boolean; weapon: boolean; /** Why the declared attack no longer works from where the fighters are now. */ position: string | null }
 
@@ -174,8 +211,8 @@ export function attackGone(state: CombatState, attack: CombatAttack, sheet: Lube
   const target = state.combatants.find((entry) => entry.key === aim.targetKey)!.outReason !== null
   // A Disarm's named stack counts as its weapon: once the target no longer holds it, the attacker chooses again.
   const named = aim.targetItemId === undefined || state.combatants.find((entry) => entry.key === aim.targetKey)!.held?.some((entry) => entry.itemId === aim.targetItemId) === true
-  const weapon = !named || !lubecFightAttack(sheet.gear, aim.weaponItemId, true, aim.attackId, lubecHandLimits(sheet.effects))
   const attacker = state.combatants.find((entry) => entry.key === attack.attackerKey)!
+  const weapon = !named || !lubecFightAttack(sheet.gear, aim.weaponItemId, true, aim.attackId, combatFighterHands(state, attacker.key, sheet, { fightId, round: state.round }))
   const record = { kind: attacker.kind, sheetId: attacker.sheetId, sheet } as CombatSheet
   return { target, weapon, position: declaredPostureRefusal(state, attack, { sheets: [record] }, { fightId, round: state.round }) }
 }

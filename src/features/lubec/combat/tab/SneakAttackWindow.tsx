@@ -12,7 +12,7 @@ import { declaredAtAttacker, orderedOpponentKeys, orderedTargets } from './targe
 import type { AttackAct, AttackCommands } from './attackCommands'
 import { initialDraft, sameAim, segmentMiddle, withDefense, withHeldItem, withWeapon, type AttackDraft } from './attackDraft'
 import { DisarmItemPicker } from './DisarmItemPicker'
-import { attackGone, attackWindowModel, type AttackGone, type AttackWindowModel } from './attackWindowModel'
+import { attackGone, attackWindowModel, withOpenAttack, type AttackGone, type AttackWindowModel } from './attackWindowModel'
 import { AttackAsk, AttackDefenseLine, AttackTrail, LockedDefenseLine } from './AttackWindowParts'
 import { attackNotices } from './attackNotices'
 import { combatantName } from './attackWords'
@@ -92,14 +92,14 @@ function WindowChoices({ body, draft, setDraft, model }: ChoicesProps) {
     <>
     <LubecFightWindowContent
       maneuvers={declared}
-      request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
+      request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, hands: model.hands, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
       focusTarget targets={orderedTargets(body.state, body.attacker, model.targets, declaredAtAttacker(body.state, body.attacker))} targetNote={targetNote(body.state)} onInventory={body.onInventory}
       targetLocked={declared && !gone.target && !gone.position} weaponLocked={weaponLocked}
       onTarget={(key) => choose({ ...draft, targetKey: key })}
-      onWeapon={(id) => choose(withWeapon(draft, body.sheet, id))}
+      onWeapon={(id) => choose(withOpenAttack(withWeapon(draft, body.sheet, id), body.sheet, model))}
       onAttack={(id) => choose({ ...draft, attackId: id })}
     />
-    {draft.weaponItemId === LUBEC_MANEUVER_ID ? <DisarmItemPicker state={body.state} targetKey={draft.targetKey} chosen={draft.targetItemId} disabled={weaponLocked} onItem={(itemId) => setDraft({ ...draft, targetItemId: itemId })} /> : null}
+    {draft.weaponItemId === LUBEC_MANEUVER_ID && draft.attackId === 'disarm' ? <DisarmItemPicker state={body.state} targetKey={draft.targetKey} chosen={draft.targetItemId} disabled={weaponLocked} onItem={(itemId) => setDraft({ ...draft, targetItemId: itemId })} /> : null}
     </>
   )
 }
@@ -132,7 +132,9 @@ function WindowSplit(props: SplitProps) {
   if (!model.split) return null
   const { segments, reading, target } = model.split
   const moveDefense = declared ? undefined : (amount: number) => setDraft(withDefense(draft, amount, reading.total, draft.targetKey!))
-  const roll = <SegmentRoll at={segmentMiddle(segments.attackFrom, segments.attackWidth)} label="Roll" call disabled={!model.ready || busy} onRoll={onRoll} />
+  // Release takes no roll: the holder's Action lets go (R4.6).
+  const releasing = reading.choice?.maneuver === 'release'
+  const roll = <SegmentRoll at={segmentMiddle(segments.attackFrom, segments.attackWidth)} label={releasing ? 'Let go' : 'Roll'} call={!releasing} disabled={!model.ready || busy} onRoll={onRoll} />
   return (
     <>
       <AttackAsk target={target} reading={reading} range={model.range} evasion={model.evasion} segments={segments} />

@@ -20,8 +20,12 @@ function defenseText(attack: CombatAttack): string {
 }
 
 /** The contest's Impact and what it did, or what the attacker's Strength added so far. */
-const contestText = (attack: CombatAttack): string =>
-  (attack.maneuver?.impact != null ? `Impact ${attack.maneuver.impact}${attack.maneuver.result ? `: ${attack.maneuver.result}` : '.'}` : contestTitle('attacker', attack.maneuver?.attacker))
+const contestText = (attack: CombatAttack): string => {
+  const maneuver = attack.maneuver
+  if (maneuver?.impact == null) return contestTitle('attacker', maneuver?.attacker)
+  // Once a grip followed, the hold card says what the Impact made.
+  return maneuver.result && !maneuver.grip ? `Impact ${maneuver.impact}: ${maneuver.result}` : `Impact ${maneuver.impact}.`
+}
 
 /** Compact summaries use only the published outcome; the original detail stays expandable. */
 const TEXT: Readonly<Record<ResultStep, (attack: CombatAttack) => string>> = {
@@ -32,6 +36,7 @@ const TEXT: Readonly<Record<ResultStep, (attack: CombatAttack) => string>> = {
   wound: (attack) => attack.impact ? `Impact ${attack.impact.total} on ${tableName(attack.impact.table)}${attack.row ? `: ${attack.row.name}` : ''}.${absorbedWords(attack.impact)}` : strengthTitle(attack.strength),
   check: (attack) => attack.check ? `${rollText(attack.check.result)} / ${attack.check.target} · ${attack.check.success ? 'Success' : 'Failure'}` : 'Not rolled.',
   contest: contestText,
+  grip: (attack) => attack.maneuver?.result ?? 'Choosing the hold.',
 }
 
 export const completedResultText = (attack: CombatAttack, card: ResultStep): string => TEXT[card](attack)

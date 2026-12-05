@@ -177,6 +177,24 @@ describe('Break Free, Tighten and Release', () => {
     expect(pairOf(zero.plan.fight.state, ROY)).toMatchObject({ level: 5, row: 'C3' })
   })
 
+  it('loosens to a weaker row with the holder\'s hands kept, and says the new level once', () => {
+    let records = round(holding('C2b', 4), { aim: maneuver(ROY, 'breakFree') }, { full: true, against: HERO })
+    records = act(records, { type: 'roll', actor: HERO, by: player, aim: maneuver(ROY, 'breakFree'), dice: [25] }).records
+    records = act(records, { type: 'defend', actor: ROY, split: { amount: 0 }, dice: [75] }).records
+    // Quality 2 + 1 for a Strength roll of 12 against 50: 4 - 3 leaves 1, a Collar grab, with no grip to choose.
+    const { plan } = act(records, { type: 'strength', actor: HERO, by: player, dice: [12] })
+    expect(plan.fight.state.lastAttack ?? plan.fight.state.attack).toMatchObject({ outcome: 'succeeded', maneuver: { result: 'Hold Level 4 → 1, Collar grab. Wayne is still held.' } })
+    expect(pairIn({ ...records, fight: plan.fight })).toMatchObject({ level: 1, row: 'C1', holderHands: ['left'], pinned: [] })
+  })
+
+  it('says a hold maneuver\'s declaration the way the table does: "Break Free of Roy", "Release Wayne"', () => {
+    const declared = act(holding('C1', 2), { type: 'declare', actor: HERO, by: player, aim: maneuver(ROY, 'breakFree') })
+    const approved = act(declared.records, { type: 'answerDeclaration', combatantKey: HERO, approve: true })
+    expect(approved.plan.logs.map((log) => log.event)).toContain('Wayne declared: Break Free of Roy, ATK 60, no Defense.')
+    const roys = act(approved.records, { type: 'declare', actor: ROY, aim: maneuver(HERO, 'release') })
+    expect(roys.plan.logs.map((log) => log.event)).toContain('Roy declared: Release Wayne, no Defense.')
+  })
+
   it('releases on the holder\'s own turn, spending the Action with no roll', () => {
     const records = round(holding('C1', 2), { aim: maneuver(ROY, 'breakFree') }, { aim: maneuver(HERO, 'release') })
     const { plan } = act(records, { type: 'roll', actor: ROY, aim: maneuver(HERO, 'release') })

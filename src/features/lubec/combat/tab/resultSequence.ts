@@ -5,10 +5,10 @@ import type { CombatAttack, CombatCatchRoll, CombatContestSide, CombatDefenseRol
 import { isThrow } from './attackWords'
 
 /** One card of the result sequence, in the mock-up's order. */
-export type ResultStep = 'attack' | 'defense' | 'catch' | 'location' | 'wound' | 'check' | 'contest'
+export type ResultStep = 'attack' | 'defense' | 'catch' | 'location' | 'wound' | 'check' | 'contest' | 'grip'
 
 export const STEP_NAMES: Readonly<Record<ResultStep, string>> = {
-  attack: 'Attack roll', defense: 'Defense roll', catch: 'Catch roll', location: 'Where it lands', wound: 'The wound', check: 'Check', contest: 'Strength against Strength',
+  attack: 'Attack roll', defense: 'Defense roll', catch: 'Catch roll', location: 'Where it lands', wound: 'The wound', check: 'Check', contest: 'Strength against Strength', grip: 'The hold',
 }
 
 /** A maneuver: past Defense it is decided by both fighters' Strength, never a wound table. */
@@ -17,13 +17,14 @@ export const isManeuverAttack = (attack: CombatAttack): boolean => Boolean(attac
 /** A card's heading: the row's own "Body Save" or "Handle Check" for its roll, otherwise the step's name. */
 export function cardName(attack: CombatAttack, card: ResultStep): string {
   const check = card === 'check' ? attack.row!.check! : null
+  if (card === 'contest' && attack.frozen?.choice.maneuver === 'breakFree') return 'Strength to break free'
   return check ? `${check.against} ${check.kind === 'save' ? 'Save' : 'Check'}` : STEP_NAMES[card]
 }
 
 /** The card the attack's persisted step belongs to; Strength is the wound card's first roll. */
 const CARD_OF: Readonly<Record<string, ResultStep>> = { defense: 'defense', catch: 'catch', location: 'location', strength: 'wound', wound: 'wound', check: 'check' }
 /** A maneuver's Strength and the target's resistance are one two-sided card. */
-const MANEUVER_CARD_OF: Readonly<Record<string, ResultStep>> = { defense: 'defense', strength: 'contest', resist: 'contest' }
+const MANEUVER_CARD_OF: Readonly<Record<string, ResultStep>> = { defense: 'defense', strength: 'contest', resist: 'contest', grip: 'grip' }
 export const activeCard = (attack: CombatAttack): ResultStep | null => (attack.closed ? null : (isManeuverAttack(attack) ? MANEUVER_CARD_OF : CARD_OF)[attack.step] ?? null)
 
 const SHOWN: Readonly<Record<ResultStep, (attack: CombatAttack) => boolean>> = {
@@ -34,6 +35,7 @@ const SHOWN: Readonly<Record<ResultStep, (attack: CombatAttack) => boolean>> = {
   wound: (attack) => !isManeuverAttack(attack) && (attack.strength != null || attack.impact != null || attack.step === 'strength'),
   check: (attack) => attack.row?.check != null,
   contest: (attack) => isManeuverAttack(attack) && (attack.maneuver?.attacker != null || attack.step === 'strength' || attack.step === 'resist'),
+  grip: (attack) => attack.maneuver?.grip != null,
 }
 
 /** The cards reached so far: every step that happened or is waiting now. */
@@ -47,6 +49,7 @@ const LATER: Readonly<Record<string, readonly string[]>> = {
   location: [STEP_NAMES.wound],
   strength: ['the result'],
   resist: ['the result'],
+  grip: ['the result'],
   check: ['the result'],
 }
 
@@ -56,7 +59,7 @@ export function stillToCome(attack: CombatAttack): string | null {
 }
 
 const PROGRESS_NAMES: Readonly<Record<ResultStep, string>> = {
-  attack: 'Attack', defense: 'Defense', catch: 'Catch', location: 'Location', wound: 'Wound', check: 'Check', contest: 'Strength',
+  attack: 'Attack', defense: 'Defense', catch: 'Catch', location: 'Location', wound: 'Wound', check: 'Check', contest: 'Strength', grip: 'Hold',
 }
 
 /** Progress follows the same reached steps as the cards, including a catch or table check only when needed, and ends at Results. */

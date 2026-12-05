@@ -13,7 +13,9 @@ import { AttackBar, AttackScale, SegmentRoll } from './AttackBar'
 import type { AttackCommands, DeclarePick } from './attackCommands'
 import { attackSum, initialDraft, labelPlace, segmentMiddle, withDefense, withHeldItem, withWeapon, type AttackDraft } from './attackDraft'
 import { DisarmItemPicker } from './DisarmItemPicker'
-import { attackWindowModel, postureTargets, type AttackReading, type AttackWindowModel } from './attackWindowModel'
+import { attackWindowModel, postureTargets, withOpenAttack, type AttackReading, type AttackWindowModel } from './attackWindowModel'
+import { holdNotice } from './attackNotices'
+import { fullDefenseRefusal, pairOf, partnerIn } from '../engine/pairs'
 import { AttackDefenseLine, DefenseLineSelect } from './AttackWindowParts'
 import { combatFightCombatant, type CombatRosterRecords } from './combatFightCombatants'
 import { CombatStepper, CombatWindow, NoticeSlot, type SlotNotice } from './CombatParts'
@@ -67,6 +69,7 @@ function declareNotices({ state, declarer, refusal, down, reach, aimRefusal }: N
     declarer.declarationRejected ? { key: 'rejected', tone: 'hot', role: 'status', body: REJECTED, words: REJECTED } : null,
     positionNotice(declarer, down),
     aimRefusal ? { key: 'aim-refused', tone: 'cool', role: 'status', body: aimRefusal, words: aimRefusal } : null,
+    pairOf(state, declarer.key) ? holdNotice(state, declarer) : null,
     aimedNotice(state, declarer),
     reach ? { key: 'reach', tone: 'cool', role: 'status', body: reach, words: reach } : null,
   ]
@@ -87,13 +90,13 @@ function DeclareChoices({ body, draft, setDraft, model, full }: ChoicesProps) {
       <LubecFightWindowContent
         focusTarget
         maneuvers
-        request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
+        request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, hands: model.hands, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
         targets={orderedTargets(body.state, body.declarer, model.targets, declaredAtAttacker(body.state, body.declarer))} targetNote={targetNote(body.state)} targetBadge={(target) => attackBadge(body.state, lubecCombatantKey(target), body.declarer.key)} onInventory={body.onInventory} readOnly={full}
         onTarget={(key) => choose({ ...draft, targetKey: key })}
-        onWeapon={(id) => choose(withWeapon(draft, body.sheet, id))}
+        onWeapon={(id) => choose(withOpenAttack(withWeapon(draft, body.sheet, id), body.sheet, model))}
         onAttack={(id) => choose({ ...draft, attackId: id })}
       />
-      {draft.weaponItemId === LUBEC_MANEUVER_ID ? <DisarmItemPicker state={body.state} targetKey={draft.targetKey} chosen={draft.targetItemId} disabled={full} onItem={(itemId) => setDraft({ ...draft, targetItemId: itemId })} /> : null}
+      {draft.weaponItemId === LUBEC_MANEUVER_ID && draft.attackId === 'disarm' ? <DisarmItemPicker state={body.state} targetKey={draft.targetKey} chosen={draft.targetItemId} disabled={full} onItem={(itemId) => setDraft({ ...draft, targetItemId: itemId })} /> : null}
     </div>
   )
 }
@@ -116,8 +119,9 @@ function DeclareAsk({ words, reading, check }: { words: string; reading: AttackR
   )
 }
 
-const FullCheck = ({ full, onFull }: { full: boolean; onFull: (full: boolean) => void }) =>
-  <label className="fdcheck"><input type="checkbox" checked={full} onChange={(event) => onFull(event.target.checked)} /> Full Defense <b className="fd10">+10</b></label>
+/** The Full Defense switch; a held fighter's menu has none, so theirs is shown off and closed (R4.2). */
+const FullCheck = ({ full, onFull, refused = null }: { full: boolean; onFull: (full: boolean) => void; refused?: string | null }) =>
+  <label className="fdcheck" title={refused ?? undefined}><input type="checkbox" checked={full} disabled={refused !== null} onChange={(event) => onFull(event.target.checked)} /> Full Defense <b className="fd10">+10</b></label>
 
 /** Full Defense on the bar: the whole pool as one hatched Defense line, its +10 shown only here. */
 function FullDefenseBar({ total, controls }: { total: number; controls: ReactNode }) {
@@ -156,12 +160,13 @@ function FullDefense({ body, model, run, onFull, against, onAgainst }: FullProps
 
 /** The split: Declare sits over the attack where Roll will, and the one Defense line moves in tens. */
 function Split({ body, draft, setDraft, model, run, onFull }: PartProps) {
-  if (!model.split) return <FullCheck full={false} onFull={onFull} />
+  const refused = fullDefenseRefusal(body.state, body.declarer)
+  if (!model.split) return <FullCheck full={false} onFull={onFull} refused={refused} />
   const { segments, reading, target } = model.split
   const declare = <SegmentRoll at={segmentMiddle(segments.attackFrom, segments.attackWidth)} label="Declare" disabled={run.busy} onRoll={() => run.run(() => body.commands.declare(body.declarer.key, { full: false, aim: model.aim! }))} />
   return (
     <>
-      <DeclareAsk words={`Split your Handle against ${lubecCombatantFace(target).name}.`} reading={reading} check={<FullCheck full={false} onFull={onFull} />} />
+      <DeclareAsk words={`Split your Handle against ${lubecCombatantFace(target).name}.`} reading={reading} check={<FullCheck full={false} onFull={onFull} refused={refused} />} />
       <AttackBar segments={segments} onDefense={(amount) => setDraft(withDefense(draft, amount, reading.total, draft.targetKey!))} controls={declare} />
       <AttackDefenseLine draft={draft} segments={segments} opponents={model.opponents} total={reading.total} onDraft={setDraft} />
     </>
@@ -179,7 +184,11 @@ function attackableKeys({ state, declarer, sheet, roster }: BodyProps, context: 
   const fighters = combatOpponents(state, declarer).map((entry) => combatFightCombatant(entry, roster)).filter((entry): entry is LubecCombatant => entry !== null)
   const attackable = postureTargets(state, fighters, sheet, context).map(lubecCombatantKey)
   // With nobody to attack, Full Defense still guards against someone: start on the first opponent.
-  return attackable.length ? attackable : combatOpponents(state, declarer).map((entry) => entry.key)
+  const keys = attackable.length ? attackable : combatOpponents(state, declarer).map((entry) => entry.key)
+  // In a hold, the window starts on the partner, whom every hold maneuver names.
+  const pair = pairOf(state, declarer.key)
+  const partner = pair ? partnerIn(pair, declarer.key) : null
+  return partner && keys.includes(partner) ? [partner, ...keys.filter((key) => key !== partner)] : keys
 }
 
 function DeclareBody(body: BodyProps) {
