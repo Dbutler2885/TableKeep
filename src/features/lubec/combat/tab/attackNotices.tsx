@@ -4,7 +4,7 @@ import type { AttackGone } from './attackWindowModel'
 import { combatantName } from './attackWords'
 import type { SlotNotice } from './CombatParts'
 
-type NoticeInputs = { state: CombatState; attacker: Combatant; attack: CombatAttack; gone: AttackGone; gm: boolean; reach: string | null; refusal: string | null }
+type NoticeInputs = { state: CombatState; attacker: Combatant; attack: CombatAttack; gone: AttackGone; gm: boolean; reach: string | null; refusal: string | null; /** Why the aim in the window is closed from where the fighters are. */ aimRefusal?: string | null }
 
 const notice = (key: string, tone: SlotNotice['tone'], role: SlotNotice['role'], lead: string, rest = ''): SlotNotice =>
   ({ key, tone, role, body: <><b>{lead}</b>{rest ? ` ${rest}` : ''}</>, words: rest ? `${lead} ${rest}` : lead })
@@ -19,6 +19,8 @@ const RULES: readonly Rule[] = [
   { when: (c) => Boolean(c.refusal), make: (c) => notice('refusal', 'hot', 'alert', c.refusal!) },
   { when: (c) => c.declared && c.gone.target, make: (c) => notice('target-gone', 'hot', 'status', `${combatantName(c.state, c.attack.aim!.targetKey)} is Out.`, 'Choose again.') },
   { when: (c) => c.declared && c.gone.weapon, make: (c) => notice('weapon-gone', 'hot', 'status', `The ${c.attack.frozen!.weaponName.toLowerCase()} is no longer in your hand.`, 'Choose again.') },
+  { when: (c) => c.declared && c.gone.position !== null, make: (c) => notice('position-gone', 'hot', 'status', c.gone.position!, 'Choose again.') },
+  { when: (c) => Boolean(c.aimRefusal) && !(c.declared && c.gone.position), make: (c) => notice('aim-refused', 'cool', 'status', c.aimRefusal!) },
   { when: (c) => Boolean(c.attack.repair), make: (c) => notice('repair', 'hot', 'alert', 'Waiting for a repair.', `${c.attack.repair} Nothing has been spent or rolled.`) },
   { when: (c) => Boolean(c.reach), make: (c) => notice('reach', 'cool', 'status', c.reach!) },
   { when: (c) => !c.declared, make: (c) => notice('granted', 'cool', undefined, grantWords(c)) },

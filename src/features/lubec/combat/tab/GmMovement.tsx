@@ -18,7 +18,7 @@ const PICKUP = 'pickup:'
 function npcOptions(state: CombatState, down = false, limits: LubecMovementLimits = LUBEC_FREE_MOVEMENT): (readonly [string, string])[] {
   const rows = combatFloorRows(state.floor)
   const pickups = rows.map((row) => [`${PICKUP}${row.recordIds[0]}`, rows.length === 1 ? 'Pick up' : `Pick up: ${row.item.name}`] as const)
-  if (down) return [['stay', 'Stay down (no attack)'], ...(limits.stand ? [] : [['stand', 'Stand'] as const]), ...pickups, ['leave', MOVEMENT_NAMES.leave]]
+  if (down) return [['stay', 'Stay down'], ...(limits.stand ? [] : [['stand', 'Stand'] as const]), ...pickups, ['leave', MOVEMENT_NAMES.leave]]
   const moving = (['run', 'evade'] as const).filter((choice) => !limits[choice]).map((choice) => [choice, MOVEMENT_NAMES[choice]] as const)
   return [['stay', MOVEMENT_NAMES.stay], ...moving, ...pickups, ['leave', MOVEMENT_NAMES.leave]]
 }

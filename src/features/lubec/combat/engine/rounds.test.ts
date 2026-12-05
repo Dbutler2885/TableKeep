@@ -395,19 +395,24 @@ describe('standing during Movement', () => {
     expect(who(declared, HERO).declaration).toMatchObject({ lost: true, stopped: true, lines: [] })
     expect(state(declared).pendingActions).toEqual([{ combatantKey: ROY, action: 'declare' }])
   })
-  it('a fighter on the ground cannot attack someone standing, only Full Defense', () => {
+  it('a fighter on the ground throws at someone standing, but cannot reach them in melee', () => {
     const records = declaring(downMovement())
+    const slash = { targetKey: ROY, weaponItemId: 'knife', attackId: 'slash', defense: null }
+    expect(() => act(records, { type: 'declare', actor: HERO, by: player, aim: slash })).toThrow('Wayne is on the ground: only a ranged attack reaches Roy, who is standing.')
     const aim = { targetKey: ROY, weaponItemId: 'hero-ball', attackId: 'throw', defense: null }
-    expect(() => act(records, { type: 'declare', actor: HERO, by: player, aim })).toThrow('Wayne is on the ground and cannot attack Roy, who is standing.')
+    expect(who(act(records, { type: 'declare', actor: HERO, by: player, aim }).records, HERO).proposedDeclaration).toMatchObject({ full: false, aim: { targetKey: ROY, attackId: 'throw' } })
     const guarded = act(records, { type: 'declare', actor: HERO, by: player, full: true, against: ROY }).records
     expect(who(guarded, HERO).proposedDeclaration).toMatchObject({ full: true, lines: [{ against: ROY }] })
   })
-  it('two fighters on the ground cannot attack each other until the grappling rules arrive', () => {
+  it('two fighters on the ground fight each other in melee, with no position bonus', () => {
     const records = declaring(downMovement())
     const royRecord = records.sheets.find((sheet) => sheet.sheetId === 'roy')!
     royRecord.sheet = { ...royRecord.sheet, effects: [downEffect] }
-    const aim = { targetKey: ROY, weaponItemId: 'hero-ball', attackId: 'throw', defense: null }
-    expect(() => act(records, { type: 'declare', actor: HERO, by: player, aim })).toThrow('Wayne and Roy are both on the ground: attacks on the ground wait for the grappling rules.')
+    const slash = { targetKey: ROY, weaponItemId: 'knife', attackId: 'slash', defense: null }
+    const standing = act(declaring(), { type: 'declare', actor: HERO, by: player, aim: slash }).records
+    const grounded = act(records, { type: 'declare', actor: HERO, by: player, aim: slash }).records
+    expect(who(grounded, HERO).proposedDeclaration).toMatchObject({ full: false, aim: { attackId: 'slash' } })
+    expect(who(grounded, HERO).proposedDeclaration!.frozen).toEqual(who(standing, HERO).proposedDeclaration!.frozen)
   })
   it('someone standing can attack a fighter on the ground', () => {
     const records = declaring()

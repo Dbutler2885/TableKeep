@@ -191,7 +191,7 @@
   .shell-root[data-theme="lubec"] .lubec-combat .focus-target .target-layout { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 0.7rem; }
 }
 }
-.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row { flex-wrap: nowrap; }
+.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row { flex-wrap: nowrap; column-gap: 0.75rem; }
 .shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row > * { flex: none; }
 .shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row .ask { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A name that takes two lines still leaves room for the tile's second line. */

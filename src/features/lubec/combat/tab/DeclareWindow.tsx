@@ -47,7 +47,7 @@ function aimedNotice(state: CombatState, declarer: Combatant): SlotNotice | null
   }
 }
 
-type NoticeInputs = { state: CombatState; declarer: Combatant; refusal: string | null; evading: boolean; down: boolean; reach: string | null }
+type NoticeInputs = { state: CombatState; declarer: Combatant; refusal: string | null; evading: boolean; down: boolean; reach: string | null; aimRefusal: string | null }
 
 /** Everything the Declare window has to say, most pressing first, for its one notice line. */
 const EVASIVE = 'No attack this round: declare Full Defense against one person.'
@@ -62,11 +62,12 @@ function positionNotice(declarer: Combatant, evading: boolean, down: boolean): S
 
 const REJECTED = 'The GM rejected your declaration. Choose again.'
 
-function declareNotices({ state, declarer, refusal, evading, down, reach }: NoticeInputs): SlotNotice[] {
+function declareNotices({ state, declarer, refusal, evading, down, reach, aimRefusal }: NoticeInputs): SlotNotice[] {
   const notices: (SlotNotice | null)[] = [
     refusal ? { key: 'refusal', tone: 'hot', role: 'alert', body: refusal, words: refusal } : null,
     declarer.declarationRejected ? { key: 'rejected', tone: 'hot', role: 'status', body: REJECTED, words: REJECTED } : null,
     positionNotice(declarer, evading, down),
+    aimRefusal ? { key: 'aim-refused', tone: 'cool', role: 'status', body: aimRefusal, words: aimRefusal } : null,
     aimedNotice(state, declarer),
     reach ? { key: 'reach', tone: 'cool', role: 'status', body: reach, words: reach } : null,
   ]
@@ -85,7 +86,7 @@ function DeclareChoices({ body, draft, setDraft, model, full }: ChoicesProps) {
     <div className={full ? 'dim' : ''}>
       <LubecFightWindowContent
         focusTarget
-        request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
+        request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
         targets={orderedTargets(body.state, body.declarer, model.targets, declaredAtAttacker(body.state, body.declarer))} targetNote={targetNote(body.state)} targetBadge={(target) => attackBadge(body.state, lubecCombatantKey(target), body.declarer.key)} onInventory={body.onInventory} readOnly={full}
         onTarget={(key) => setDraft({ ...draft, targetKey: key })}
         onWeapon={(id) => setDraft(withWeapon(draft, body.sheet, id))}
@@ -198,7 +199,7 @@ function DeclareBody(body: BodyProps) {
     <>
       <div className="declare-top">
         <div className="declaration-actor"><small>Declaring now</small><strong>{declarer.name}</strong></div>
-        <NoticeSlot notices={declareNotices({ state, declarer, refusal: run.refusal, evading, down, reach: full ? null : model.reach })} />
+        <NoticeSlot notices={declareNotices({ state, declarer, refusal: run.refusal, evading, down, reach: full ? null : model.reach, aimRefusal: full ? null : model.refusal })} />
       </div>
       <DeclareChoices body={body} draft={draft} setDraft={setDraft} model={model} full={full} />
       {full ? <FullDefense {...parts} against={guarded} onAgainst={setAgainst} /> : <Split {...parts} />}

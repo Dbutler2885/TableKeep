@@ -89,7 +89,7 @@ function requestedAim(state: CombatState, attack: CombatAttack, attacker: Combat
 /** Fresh numbers from the sheet; in a round only what has gone may change, and the declared split stays with the new use. */
 function frozenAim(fight: CombatFight, attack: CombatAttack, record: CombatSheet, next: CombatAim, fightId: string, mayKick: boolean): CombatFrozenAim {
   const round = isRoundAttack(fight.state, attack)
-  if (round) requireChooseAgain(fight.state, attack, record, next)
+  if (round) requireChooseAgain(fight.state, attack, record, next, { fightId, round: fight.state.round })
   const fresh = freeze(record, next, readingFor(record, next, fight, fightId, mayKick))
   return round ? { ...attack.frozen!, choice: fresh.choice, weaponName: fresh.weaponName, ranges: fresh.ranges } : fresh
 }
@@ -100,12 +100,13 @@ const aim: CombatHandler = (command, records, authority) => {
   const attack = attackAt(fight.state, command, 'aim')
   const attacker = combatantOf(fight.state, attack.attackerKey)
   const next = requestedAim(fight.state, attack, attacker, command.payload.aim)
-  requirePostureAllows(records, fight.state, attacker, next.targetKey, { fightId: command.envelope.fightId, round: fight.state.round })
   const record = combatSheetOf(records, attacker)
   const repair = attackRepair(attacker, record)
   if (repair) return repairPlan(fight, attack, attacker, repair)
-  const mayKick = combatMayKick(records, fight.state, record!.sheet, next.targetKey, { fightId: command.envelope.fightId, round: fight.state.round })
+  const context = { fightId: command.envelope.fightId, round: fight.state.round }
+  const mayKick = combatMayKick(records, fight.state, record!.sheet, next.targetKey, context)
   const frozen = frozenAim(fight, attack, record!, next, command.envelope.fightId, mayKick)
+  requirePostureAllows(records, fight.state, attacker, next.targetKey, frozen.choice, context)
   const range = sameUse(attack.aim, next) ? attack.range ?? null : null
   return { fight: withAttack(fight, { ...attack, aim: next, frozen, range, repair: null }), items: [], logs: [] }
 }

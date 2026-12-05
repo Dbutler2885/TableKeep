@@ -12,6 +12,7 @@ import { armorVs, WOUND_KINDS } from '../gear/itemLabels'
 import { lubecCharacterName } from '../lubecNames'
 import { lubecNpcSheetRecord, type LubecNpcIdentity } from '../lubecNpcSheetRecord'
 import type { LubecArmorNumbers, LubecNpcFightSummary } from './lubecNpcFightSummary'
+import type { LubecAttackChoice } from '../../ruleSets/lubec/gear/weaponAttacks'
 import { lubecHandLimits, type LubecHandLimits } from '../../ruleSets/lubec/handLimits'
 
 /** Someone in a fight: a player's character, or an NPC on a map token. */
@@ -29,7 +30,15 @@ export type LubecFightRequest = {
   attackId?: string
   /** The Combat tab says when the target is on the ground, which lets anyone kick. */
   targetDown?: boolean
+  /** The Combat tab's reason an attack cannot be made from where the fighters are, or null when it can. */
+  refuseAttack?: LubecAttackRefusal
 }
+
+/** Why an attack use is closed: the whole sentence, and a few words for a weapon card. */
+export type LubecRefusal = { words: string; brief: string }
+
+/** Why an attack use is not open to this attacker against this target now, or null when it is. */
+export type LubecAttackRefusal = (attack: LubecAttackChoice) => LubecRefusal | null
 
 export type LubecFightHost = {
   open: (request: LubecFightRequest) => void
@@ -77,6 +86,12 @@ export function lubecCombatantFightingTraining(c: LubecCombatant): boolean {
   const skills = lubecCombatantRecord(c)?.lubec.skills
   if (!skills) return false
   return [skills.free, ...skills.picked].some((name) => name === 'Scrapping' || name === 'Boxing')
+}
+
+/** The uses of this weapon the Combat tab leaves open, and the first reason one was closed. */
+export function lubecOpenAttacks(request: Pick<LubecFightRequest, 'refuseAttack'>, attacks: readonly LubecAttackChoice[]): { open: LubecAttackChoice[]; refused: LubecRefusal | null } {
+  const reasons = attacks.map((attack) => request.refuseAttack?.(attack) ?? null)
+  return { open: attacks.filter((_, index) => reasons[index] === null), refused: reasons.find((reason) => reason !== null) ?? null }
 }
 
 /** Kick takes a fighting skill, or a target on the ground. */

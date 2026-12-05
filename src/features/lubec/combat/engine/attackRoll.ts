@@ -15,7 +15,7 @@ import { requireLiveContext } from './context'
 import { requireDue } from './declare'
 import { closeAttack, stepRequest, toLocation } from './attackFlow'
 import { declaredLine, isRoundAttack } from './roundAttacks'
-import { weaponInHand } from './chooseAgain'
+import { declaredPostureRefusal, weaponInHand } from './chooseAgain'
 import { evasionFor } from './evasion'
 import { checkSplit } from './splitRepair'
 import { betterAttack, calledSources, combatAttackActions, combatRollMode, combatTaskPenalty, modeRecord, rollWithMode } from './combatModes'
@@ -39,8 +39,10 @@ function spend(gear: LubecGear, weaponItemId: string, choice: LubecAttackChoice,
   return { gear: thrown.gear, detached: [thrown.detached] }
 }
 
-function requireStillLegal(record: CombatSheet, attack: CombatAttack, context: { fightId: string; round: number }) {
+function requireStillLegal(state: CombatState, record: CombatSheet, attack: CombatAttack, context: { fightId: string; round: number }) {
   if (!weaponInHand(record, attack.aim!, context)) throw new Error('That weapon is no longer in hand. Choose again.')
+  const position = declaredPostureRefusal(state, attack, { sheets: [record] }, context)
+  if (position) throw new Error(`${position} Choose again.`)
 }
 
 function requireAimed(attack: CombatAttack): CombatFrozenAim {
@@ -145,7 +147,7 @@ function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
   const frozen = attack.frozen!
   const attacker = combatantOf(state, attack.attackerKey)
   const target = requireOpponent(state, attacker, attack.aim!.targetKey)
-  requireStillLegal(record, attack, { fightId: command.envelope.fightId, round: state.round })
+  requireStillLegal(state, record, attack, { fightId: command.envelope.fightId, round: state.round })
   const spent = spend(record.sheet.gear, attack.aim!.weaponItemId, frozen.choice, command.envelope.id)
   // A ranged attack at an evader takes the evasion penalty off the attack number, beside the GM's range.
   const evasion = evasionFor(state, target.key, frozen.choice)

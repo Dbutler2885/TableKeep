@@ -92,9 +92,9 @@ function attackDeclaration(fight: CombatFight, declarer: Combatant, record: Comb
   if (declarer.movement?.choice === 'evade') throw new Error(`${declarer.name} moved evasively, which uses the action: no attack this round. Declare Full Defense instead.`)
   const aim = readCombatAim(command.payload.aim)
   requireAimPeople(fight.state, declarer, aim)
-  requirePostureAllows(records, fight.state, declarer, aim.targetKey, { fightId: command.envelope.fightId, round: fight.state.round })
   const context = { fightId: command.envelope.fightId, round: fight.state.round }
   const frozen = freeze(record, aim, readingFor(record, aim, fight, command.envelope.fightId, combatMayKick(records, fight.state, record.sheet, aim.targetKey, context)))
+  requirePostureAllows(records, fight.state, declarer, aim.targetKey, frozen.choice, context)
   return { ran: false, full: false, aim, frozen, total: frozen.total, lines: aim.defense ? [aim.defense] : [], sourceRevision: frozen.sourceRevision }
 }
 

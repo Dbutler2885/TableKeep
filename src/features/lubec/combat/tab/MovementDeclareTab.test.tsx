@@ -530,15 +530,26 @@ it('refuses Stand before any roll to a down player who can only crawl, in the pi
   expect([...options].map((option) => option.text)).not.toContain('Stand')
 })
 
-it('says on a down player\'s Stay down that it means no attack from the ground', () => {
+it('says on a down player\'s Stay down what they can still attack from the ground', () => {
   currentWayne = () => { const record = wayne(); record.lubec.effects = downCard(); return record }
   mocks.roster = { characters: [currentWayne()], npcs: [{ npc: royNpc, sheet: royRecord() }] }
   show('player', 'wayne-uid', fightAfter(...rolled))
-  expect(radio(/^Stay down/).textContent).toBe('Stay downNo attack from the ground this round.')
+  expect(radio(/^Stay down/).textContent).toBe('Stay downFrom the ground you can shoot or throw at someone standing, and fight anyone else on the ground.')
 })
 
-it('keeps a fighter on the ground, with only standing opponents, to Full Defense when they declare', () => {
+it('lets a fighter on the ground throw at someone standing, and closes the knife with why', () => {
   currentWayne = () => { const record = wayne(); record.lubec.effects = downCard(); return record }
+  mocks.roster = { characters: [currentWayne()], npcs: [{ npc: royNpc, sheet: royRecord() }] }
+  show('player', 'wayne-uid', fightAfter(...declaring()))
+  expect(screen.queryByText(/Nobody they can attack from the ground/)).toBeNull()
+  expect(button('Declare')).toBeTruthy()
+  const knifeCard = screen.getByText('Knife').closest('button')!
+  expect(knifeCard.disabled).toBe(true)
+  expect(knifeCard.textContent).toContain('Out of reach from the ground')
+})
+
+it('keeps a fighter on the ground, with nothing ranged and only standing opponents, to Full Defense when they declare', () => {
+  currentWayne = () => { const record = kid('wayne', 'Wayne Gardner', 'wayne-uid', [knife]); record.lubec.effects = downCard(); return record }
   mocks.roster = { characters: [currentWayne()], npcs: [{ npc: royNpc, sheet: royRecord() }] }
   show('player', 'wayne-uid', fightAfter(...declaring()))
   expect(screen.getByText(/Nobody they can attack from the ground: declare Full Defense against one person/)).toBeTruthy()
@@ -558,7 +569,7 @@ it('keeps the GM\'s Stand for a down NPC while the GM chooses for an away player
   )
   const view = render(tree(fightAfter(...rolled)))
   const options = (screen.getByRole('combobox', { name: 'Roy Carver movement' }) as HTMLSelectElement).options
-  expect([...options].map((option) => option.text)).toEqual(['Stay down (no attack)', 'Stand', 'Pick up', 'Leave the fight'])
+  expect([...options].map((option) => option.text)).toEqual(['Stay down', 'Stand', 'Pick up', 'Leave the fight'])
   fireEvent.change(screen.getByRole('combobox', { name: 'Roy Carver movement' }), { target: { value: 'stand' } })
   fireEvent.click(button('Away: choose for Wayne Gardner'))
   fireEvent.click(radio(/^Move or stay/))

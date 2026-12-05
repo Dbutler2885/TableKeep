@@ -7,23 +7,27 @@ import { lubecFightAttack } from '../../fight/lubecFightWeapons'
 import { combatFightingTraining } from '../engine/attackMath'
 import { evasionFor } from '../engine/evasion'
 import { isRoundAttack } from '../engine/roundAttacks'
-import { combatPosture, postureAllowsAttack, type CombatPosture } from '../engine/posture'
-import type { CombatAim, CombatAttack, CombatAttackRange, Combatant, CombatFrozenAim, CombatState } from '../engine/types'
+import { combatPosture, postureAllowsAny, postureRefusal, type CombatPosture } from '../engine/posture'
+import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
+import type { LubecAttackRefusal } from '../../fight/lubecFightRequest'
+import { lubecUsableAttacks } from '../../fight/lubecFightWeapons'
+import type { CombatAim, CombatAttack, CombatAttackRange, Combatant, CombatFrozenAim, CombatSheet, CombatState } from '../engine/types'
+import { declaredPostureRefusal } from '../engine/chooseAgain'
 import { attackSegments, completeAim, sameAim, type AttackDraft, type AttackSegments } from './attackDraft'
 import { combatFightCombatant, type CombatRosterRecords } from './combatFightCombatants'
 import { lubecHandLimits } from '../../../ruleSets/lubec/handLimits'
 
-export type AttackReading = { handle: number; skill: CombatAttackSkill | null; total: number; ranged: boolean }
+export type AttackReading = { handle: number; skill: CombatAttackSkill | null; total: number; ranged: boolean; choice?: LubecAttackChoice }
 
 /** Whether the table already holds exactly this aim, with its frozen numbers. */
 export const heldAim = (attack: CombatAttack, aim: CombatAim | null): boolean => attack.frozen != null && sameAim(attack.aim, aim)
 
 const frozenReading = (frozen: CombatFrozenAim): AttackReading =>
-  ({ handle: frozen.handle, skill: frozen.skill, total: frozen.total, ranged: frozen.choice.ranged === true })
+  ({ handle: frozen.handle, skill: frozen.skill, total: frozen.total, ranged: frozen.choice.ranged === true, choice: frozen.choice })
 
 function sheetReading(sheet: LubecCharacterSheet, aim: CombatAim, context: { fightId: string; round: number }, mayKick: boolean): AttackReading | null {
   const reading = combatAttackReading(sheet, combatInputModifiers(sheet, context), aim.weaponItemId, aim.attackId, mayKick)
-  return reading && { handle: reading.handle, skill: reading.skill, total: reading.total, ranged: reading.choice.ranged === true }
+  return reading && { handle: reading.handle, skill: reading.skill, total: reading.total, ranged: reading.choice.ranged === true, choice: reading.choice }
 }
 
 /** The frozen numbers once the table holds this exact aim; until then the same reading from the sheet in hand. */
@@ -65,6 +69,10 @@ export type AttackWindowModel = {
   target: LubecCombatant | null
   /** The chosen target is on the ground, which lets anyone kick. */
   targetDown: boolean
+  /** Why an attack use is closed against the chosen target from where the fighters are; the picker and the engine agree. */
+  refuseAttack: LubecAttackRefusal
+  /** Why the complete aim itself is closed, or null: it cannot be declared or rolled. */
+  refusal: string | null
   /** The out-of-reach reminder for this melee aim, or null. */
   reach: string | null
 }
@@ -78,11 +86,35 @@ function targetPosture(state: CombatState, target: LubecCombatant, context: { fi
   return state.combatants.find((entry) => entry.key === lubecCombatantKey(target))?.prone ? 'prone' : 'standing'
 }
 
-/** The opponents this attacker can attack from their posture and the target's; Defense still names any opponent. */
+/** Every use the sheet has in hand now, Fisticuffs included; kicks only where `mayKick` says so. */
+const usable = (sheet: LubecCharacterSheet, mayKick: boolean): LubecAttackChoice[] =>
+  lubecUsableAttacks(sheet.gear, mayKick, lubecHandLimits(sheet.effects))
+
+/** The opponents this attacker can attack with something in hand, from their posture and the target's; Defense still names any opponent. */
 export function postureTargets(state: CombatState, targets: readonly LubecCombatant[], sheet: LubecCharacterSheet, context: { fightId: string; round: number }): LubecCombatant[] {
   const mine = combatPosture(sheet, context)
-  return targets.filter((target) => postureAllowsAttack(mine, targetPosture(state, target, context)))
+  return targets.filter((target) => {
+    const theirs = targetPosture(state, target, context)
+    return postureAllowsAny(mine, theirs, usable(sheet, combatFightingTraining(sheet) || theirs === 'prone'))
+  })
 }
+
+/** The engine's posture rule for this attacker and target, as the picker asks it of each use. */
+export function postureRefuser(state: CombatState, attacker: Combatant, sheet: LubecCharacterSheet, target: LubecCombatant | null, context: { fightId: string; round: number }): LubecAttackRefusal {
+  if (!target) return () => null
+  const mine = { name: attacker.name, posture: combatPosture(sheet, context) }
+  const theirs = { name: lubecCombatantName(state, target), posture: targetPosture(state, target, context) }
+  return (attack) => {
+    const words = postureRefusal(mine, theirs, attack)
+    return words ? { words, brief: POSTURE_BRIEF } : null
+  }
+}
+
+/** A weapon card's room: why a melee weapon is closed from the ground. */
+const POSTURE_BRIEF = 'Out of reach from the ground'
+
+const lubecCombatantName = (state: CombatState, target: LubecCombatant): string =>
+  state.combatants.find((entry) => entry.key === lubecCombatantKey(target))?.name ?? 'the target'
 
 
 const heldRange = (attack: CombatAttack, held: boolean): CombatAttackRange | null => (held ? attack.range ?? null : null)
@@ -112,7 +144,10 @@ export function attackWindowModel({ state, fightId, attack, attacker, roster, sh
   const range = heldRange(attack, held)
   const ready = rollReady(attack, aim, reading) && (!isRoundAttack(state, attack) || held)
   const evasion = heldEvasion(state, attack, held)
-  return { aim, held, reading, range, evasion, opponents, targets, target, targetDown, ready, split: windowSplit(reading, target, draft, range, evasion), reach: reachReminder(state, attacker.key, draft.targetKey, reading) }
+  const refuseAttack = postureRefuser(state, attacker, sheet, target, context)
+  const refusal = reading?.choice ? refuseAttack(reading.choice)?.words ?? null : null
+  const split = refusal ? null : windowSplit(reading, target, draft, range, evasion)
+  return { aim, held, reading, range, evasion, opponents, targets, target, targetDown, refuseAttack, refusal, ready: ready && refusal === null, split, reach: reachReminder(state, attacker.key, draft.targetKey, reading) }
 }
 
 /** The attacker's own last hit knocked this target out of striking reach, and this aim is a melee one: a reminder, never a block. */
@@ -128,14 +163,17 @@ export function reachReminder(state: CombatState, attackerKey: string, targetKey
 }
 
 /** What has gone since Declare, which is all a round's attacker may choose again. */
-export type AttackGone = { target: boolean; weapon: boolean }
+export type AttackGone = { target: boolean; weapon: boolean; /** Why the declared attack no longer works from where the fighters are now. */ position: string | null }
 
-const NOTHING_GONE: AttackGone = { target: false, weapon: false }
+const NOTHING_GONE: AttackGone = { target: false, weapon: false, position: null }
 
 /** A Sneak Attack is chosen fresh; a declared attack opens only for an Out target or a weapon no longer in hand. */
-export function attackGone(state: CombatState, attack: CombatAttack, sheet: LubecCharacterSheet): AttackGone {
+export function attackGone(state: CombatState, attack: CombatAttack, sheet: LubecCharacterSheet, fightId: string): AttackGone {
   if (!isRoundAttack(state, attack)) return NOTHING_GONE
   const aim = attack.aim!
   const target = state.combatants.find((entry) => entry.key === aim.targetKey)!.outReason !== null
-  return { target, weapon: !lubecFightAttack(sheet.gear, aim.weaponItemId, true, aim.attackId, lubecHandLimits(sheet.effects)) }
+  const weapon = !lubecFightAttack(sheet.gear, aim.weaponItemId, true, aim.attackId, lubecHandLimits(sheet.effects))
+  const attacker = state.combatants.find((entry) => entry.key === attack.attackerKey)!
+  const record = { kind: attacker.kind, sheetId: attacker.sheetId, sheet } as CombatSheet
+  return { target, weapon, position: declaredPostureRefusal(state, attack, { sheets: [record] }, { fightId, round: state.round }) }
 }

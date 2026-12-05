@@ -13,9 +13,16 @@ export const tens = (value: number): number => Math.floor(value / 10)
 export const pad = (value: number): string => String(value).padStart(2, '0')
 export const signed = (value: number): string => (value < 0 ? `−${-value}` : `+${value}`)
 
+/**
+ * The start table a hit lands on: a kick or blunt swing at a target on the ground uses its grounded table,
+ * read from the target's posture as the hit location is determined, whether or not anyone holds them.
+ */
+export const landingTable = (frozen: CombatFrozenAim, targetDown: boolean): string =>
+  (targetDown && frozen.choice.groundedStart ? frozen.choice.groundedStart : frozen.choice.start)
+
 /** The app rolls where an unstopped hit lands: d100 on the attack's start table, then d10 for a paired part's side. */
-export function rollLanding(frozen: CombatFrozenAim, entropy: CombatEntropy): CombatLanding {
-  const table = frozen.choice.start
+export function rollLanding(frozen: CombatFrozenAim, entropy: CombatEntropy, targetDown = false): CombatLanding {
+  const table = landingTable(frozen, targetDown)
   const startRoll = entropy.die('landing', 100)
   const region = lubecStartRegion(table, startRoll)
   const sideRoll = lubecPairedRegion(region) ? entropy.die('side', 10) : null
@@ -27,7 +34,8 @@ export const stepRequest = (combatantKey: string, action: CombatPendingAction['a
 
 /** An unstopped hit goes to its landing, with `net` quality left as reach. */
 export function toLocation(state: CombatState, attack: CombatAttack, net: number, entropy: CombatEntropy): CombatState {
-  const landing = rollLanding(attack.frozen!, entropy)
+  const targetDown = state.combatants.find((entry) => entry.key === attack.aim!.targetKey)?.prone === true
+  const landing = rollLanding(attack.frozen!, entropy, targetDown)
   return { ...state, attack: { ...attack, step: 'location', net, landing }, pendingActions: stepRequest(attack.attackerKey, 'location') }
 }
 

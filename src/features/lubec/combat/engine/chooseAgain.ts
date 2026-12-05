@@ -6,22 +6,42 @@ import { attackAt, attackRepair, combatantOf, combatSheetOf } from './attackPart
 import { requireLiveContext } from './context'
 import { isRoundAttack } from './roundAttacks'
 import { combatHands, type CombatInputRound } from './inputModifiers'
+import { combatantPosture, postureRefusal } from './posture'
 import type { CombatAim, CombatAttack, CombatCommand, CombatFight, CombatHandler, CombatPlan, CombatRecords, CombatSheet, CombatState } from './types'
 
 /** The weapon and its use are still in a usable hand. Whether this attacker may kick was settled when the attack was aimed. */
 export const weaponInHand = (record: CombatSheet, aim: Pick<CombatAim, 'weaponItemId' | 'attackId'>, context: CombatInputRound | null = null): boolean =>
   Boolean(lubecFightAttack(record.sheet.gear, aim.weaponItemId, true, aim.attackId, combatHands(record.sheet, context)))
 
-/** What has gone since Declare: the target Out, or the weapon out of hand or out of use. */
-export const goneSinceDeclare = (state: CombatState, attack: CombatAttack, record: CombatSheet) =>
-  ({ target: combatantOf(state, attack.aim!.targetKey).outReason !== null, weapon: !weaponInHand(record, attack.aim!) })
+/** Why the declared attack no longer works from where the fighters are now, or null when it still does. */
+export function declaredPostureRefusal(state: CombatState, attack: CombatAttack, records: Pick<CombatRecords, 'sheets'>, context: CombatInputRound | null): string | null {
+  const attacker = combatantOf(state, attack.attackerKey)
+  const target = combatantOf(state, attack.aim!.targetKey)
+  const read = { activeFightId: null, fight: null, items: new Map(), ...records }
+  return postureRefusal(
+    { name: attacker.name, posture: combatantPosture(read, attacker, context) },
+    { name: target.name, posture: combatantPosture(read, target, context) },
+    attack.frozen!.choice,
+  )
+}
+
+/** What has gone since Declare: the target Out, the weapon out of hand or out of use, or the position the attack needed. */
+export const goneSinceDeclare = (state: CombatState, attack: CombatAttack, record: CombatSheet, context: CombatInputRound | null = null) => ({
+  target: combatantOf(state, attack.aim!.targetKey).outReason !== null,
+  weapon: !weaponInHand(record, attack.aim!),
+  position: declaredPostureRefusal(state, attack, { sheets: [record] }, context),
+})
 
 const changedWeapon = (before: CombatAim, after: CombatAim): boolean =>
   before.weaponItemId !== after.weaponItemId || before.attackId !== after.attackId
 
-/** Before the Roll a round's attacker chooses again only what has gone; the declared split stays. */
-export function requireChooseAgain(state: CombatState, attack: CombatAttack, record: CombatSheet, next: CombatAim) {
-  const gone = goneSinceDeclare(state, attack, record)
+/**
+ * Before the Roll a round's attacker chooses again only what has gone; the declared split stays.
+ * A changed position (knocked down, or the target now standing) reopens the whole choice.
+ */
+export function requireChooseAgain(state: CombatState, attack: CombatAttack, record: CombatSheet, next: CombatAim, context: CombatInputRound | null = null) {
+  const gone = goneSinceDeclare(state, attack, record, context)
+  if (gone.position) return
   if (next.targetKey !== attack.aim!.targetKey && !gone.target) throw new Error('Your declared target is still in the fight.')
   if (changedWeapon(attack.aim!, next) && !gone.weapon) throw new Error('Your declared weapon is still in hand.')
 }
@@ -35,7 +55,7 @@ function chooseAgainContext(command: CombatCommand, records: CombatRecords, auth
   const record = combatSheetOf(records, attacker)
   const repair = attackRepair(attacker, record)
   if (repair) throw new Error(repair)
-  return { fight, attack, attacker, record: record!, gone: goneSinceDeclare(fight.state, attack, record!) }
+  return { fight, attack, attacker, record: record!, gone: goneSinceDeclare(fight.state, attack, record!, { fightId: command.envelope.fightId, round: fight.state.round }) }
 }
 
 /** The turn is used: the attacker's interaction moves on and the attack closes without a roll. */
@@ -47,7 +67,7 @@ function usedTurn(fight: CombatFight, attack: CombatAttack, outcome: 'passed' | 
 /** With nothing left to choose, the attacker gives up the turn. */
 const pass: CombatHandler = (command, records, authority) => {
   const { fight, attack, attacker, gone } = chooseAgainContext(command, records, authority)
-  if (!gone.target && !gone.weapon) throw new Error('Pass is only for a target or a weapon that has gone.')
+  if (!gone.target && !gone.weapon && !gone.position) throw new Error('Pass is only for a target, a weapon or a position that has gone.')
   return { fight: usedTurn(fight, attack, 'passed'), items: [], logs: [{ event: `${attacker.name} passes.`, actor: attacker.key }] }
 }
 

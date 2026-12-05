@@ -86,7 +86,7 @@ export type MoveProps = { state: CombatState; combatant: Combatant; sheet: Lubec
 type CardsProps = { down: boolean; shown: Draft; live: boolean; limits: LubecMovementLimits; onChoose: (choice: CombatMovementChoice) => void }
 
 /** Staying down keeps the fighter on the ground, where they cannot attack. */
-const STAY_DOWN_WORDS = 'No attack from the ground this round.'
+const STAY_DOWN_WORDS = 'From the ground you can shoot or throw at someone standing, and fight anyone else on the ground.'
 
 /** Why a choice is unavailable: knocked down, or the card that forbids Run, Evasive or Stand; null when it can be chosen. */
 function blockedWords(choice: CombatMovementChoice, down: boolean, limits: LubecMovementLimits): string | null {
@@ -97,7 +97,7 @@ function blockedWords(choice: CombatMovementChoice, down: boolean, limits: Lubec
 
 type CardProps = { choice: CombatMovementChoice; name: string; words: string; down: boolean; blocked: string | null; checked: boolean; live: boolean; onChoose: (choice: CombatMovementChoice) => void }
 
-/** One Movement choice; someone on the ground sees Stay as Stay down, with no attack. */
+/** One Movement choice; someone on the ground sees Stay as Stay down, and what they can still attack from there. */
 function MoveCard({ choice, name, words, down, blocked, checked, live, onChoose }: CardProps) {
   const stayingDown = down && choice === 'stay'
   return (

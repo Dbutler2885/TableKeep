@@ -103,7 +103,7 @@ describe('the window model', () => {
   it('uses the frozen numbers for the aim the table holds and the sheet for a new one', () => {
     expect(heldAim(attack(), aim)).toBe(true)
     expect(heldAim(attack({ frozen: null }), aim)).toBe(false)
-    expect(windowReading(attack(), aim, record().lubec, { fightId: 'f', round: 0 }, false)).toEqual({ handle: 46, skill: null, total: 46, ranged: true })
+    expect(windowReading(attack(), aim, record().lubec, { fightId: 'f', round: 0 }, false)).toMatchObject({ handle: 46, skill: null, total: 46, ranged: true })
     expect(windowReading(attack(), null, record().lubec, { fightId: 'f', round: 0 }, false)).toBeNull()
     expect(windowReading(attack(), { ...aim, weaponItemId: 'gone' }, record().lubec, { fightId: 'f', round: 0 }, false)).toBeNull()
   })

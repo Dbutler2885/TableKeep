@@ -159,7 +159,7 @@ describe('choosing again before the Roll', () => {
     const turn = heroTurn()
     expect(() => act(turn, { type: 'aim', actor: HERO, by: player, aim: { ...heroThrow, targetKey: DALE } })).toThrow('Your declared target is still in the fight.')
     expect(() => act(turn, { type: 'aim', actor: HERO, by: player, aim: knifeAt(ROY) })).toThrow('Your declared weapon is still in hand.')
-    expect(() => act(turn, { type: 'pass', actor: HERO, by: player })).toThrow('Pass is only for a target or a weapon that has gone.')
+    expect(() => act(turn, { type: 'pass', actor: HERO, by: player })).toThrow('Pass is only for a target, a weapon or a position that has gone.')
     expect(() => act(turn, { type: 'floorPickup', actor: HERO, by: player, itemId: 'floor-ball' })).toThrow('Your declared weapon is still in hand.')
   })
 
@@ -184,6 +184,18 @@ describe('choosing again before the Roll', () => {
     const full = { ...turn, sheets: turn.sheets.map((sheet) => (sheet.sheetId === 'hero' ? hero([knife, { ...knife, id: 'knife-2', slot: 0 }]) : sheet)) }
     expect(() => act(full, { type: 'floorPickup', actor: HERO, by: player, itemId: 'floor-ball' })).toThrow('Wayne has no free hand for the Dodgeball.')
     expect(() => act({ ...turn, sheets: turn.sheets.filter((sheet) => sheet.sheetId !== 'hero') }, { type: 'pass', actor: HERO, by: player })).toThrow("Wayne's sheet is missing or unreadable")
+  })
+
+  it('reopens the whole choice when a knockdown leaves a declared melee attack unable to reach', () => {
+    const downEffect = { id: 'down', name: 'Knocked down', cause: 'Sweep', steps: [{ modifiers: [], labels: [], until: 'combat-end' as const, restrictions: [{ kind: 'down' as const }] }] }
+    const heroSlash = { ...knifeAt(ROY), defense: heroThrow.defense }
+    const turn = onward(roll(ranged(attacking(movement(), { aim: heroSlash })), ROY, royThrow, [99]).records)
+    const downed = { ...turn, sheets: turn.sheets.map((sheet) => (sheet.sheetId === 'hero' ? { ...sheet, sheet: { ...sheet.sheet, effects: [downEffect] } } : sheet)) }
+    expect(() => roll(downed, HERO, heroSlash, [10])).toThrow('Wayne is on the ground: only a ranged attack reaches Roy, who is standing. Choose again.')
+    expect(() => act(downed, { type: 'aim', actor: HERO, by: player, aim: heroSlash })).toThrow('Wayne is on the ground: only a ranged attack reaches Roy, who is standing.')
+    const thrown = act(downed, { type: 'aim', actor: HERO, by: player, aim: heroThrow })
+    expect(thrown.plan.fight.state.attack).toMatchObject({ aim: { weaponItemId: 'hero-ball', attackId: 'throw', defense: { against: ROY, amount: 20 } } })
+    expect(act(downed, { type: 'pass', actor: HERO, by: player }).plan.fight.state.lastAttack).toMatchObject({ attackerKey: HERO, outcome: 'passed' })
   })
 
   it('is only for a declared attack', () => {

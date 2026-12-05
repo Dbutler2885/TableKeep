@@ -84,12 +84,12 @@ type ChoicesProps = { body: BodyProps; draft: AttackDraft; setDraft: (draft: Att
 /** A round keeps the declaration fixed, reopening only the choices that have gone. */
 function WindowChoices({ body, draft, setDraft, model }: ChoicesProps) {
   const declared = isRoundAttack(body.state, body.attack)
-  const gone = attackGone(body.state, body.attack, body.sheet)
+  const gone = attackGone(body.state, body.attack, body.sheet, body.fightId)
   return (
     <LubecFightWindowContent
-      request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
+      request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
       focusTarget targets={orderedTargets(body.state, body.attacker, model.targets, declaredAtAttacker(body.state, body.attacker))} targetNote={targetNote(body.state)} onInventory={body.onInventory}
-      targetLocked={declared && !gone.target} weaponLocked={declared && !gone.weapon}
+      targetLocked={declared && !gone.target && !gone.position} weaponLocked={declared && !gone.weapon && !gone.position}
       onTarget={(key) => setDraft({ ...draft, targetKey: key })}
       onWeapon={(id) => setDraft(withWeapon(draft, body.sheet, id))}
       onAttack={(id) => setDraft({ ...draft, attackId: id })}
@@ -156,7 +156,7 @@ function FloorAgain({ body, refuse }: Omit<AgainProps, 'gone'>) {
 
 /** Choosing again: the Floor when the weapon has gone, and Pass when nothing is left to choose. */
 function ChooseAgain({ body, gone, refuse }: AgainProps) {
-  if (!gone.target && !gone.weapon) return null
+  if (!gone.target && !gone.weapon && !gone.position) return null
   return (
     <>
       {gone.weapon ? <FloorAgain body={body} refuse={refuse} /> : null}
@@ -168,10 +168,10 @@ function ChooseAgain({ body, gone, refuse }: AgainProps) {
 function WindowBody(body: BodyProps) {
   const { draft, setDraft, refusal, refuse, model, roll } = useAttackWindow(body)
   const declared = isRoundAttack(body.state, body.attack)
-  const gone = attackGone(body.state, body.attack, body.sheet)
+  const gone = attackGone(body.state, body.attack, body.sheet, body.fightId)
   return (
     <>
-      <AttackTrail attacker={body.attacker} target={model.target ? lubecCombatantFace(model.target).name : null} notices={attackNotices({ state: body.state, attacker: body.attacker, attack: body.attack, gone, gm: body.gm, reach: model.reach, refusal })} />
+      <AttackTrail attacker={body.attacker} target={model.target ? lubecCombatantFace(model.target).name : null} notices={attackNotices({ state: body.state, attacker: body.attacker, attack: body.attack, gone, gm: body.gm, reach: model.reach, refusal, aimRefusal: model.refusal })} />
       <WindowChoices body={body} draft={draft} setDraft={setDraft} model={model} />
       <ChooseAgain body={body} gone={gone} refuse={refuse} />
       <WindowRange body={body} model={model} refuse={refuse} />

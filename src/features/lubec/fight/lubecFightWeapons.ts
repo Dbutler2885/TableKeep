@@ -80,6 +80,12 @@ export function lubecFightFists(gear: LubecGear, wielder: LubecWielder, mayKick 
   return { offered: true, attack: lubecAttackHandle(wielder, gear, { weapon: null, hands }), line: fistsLine(attacks) }
 }
 
+/** Every use the attacker has in hand now: each usable held weapon's, then Fisticuffs'. */
+export function lubecUsableAttacks(gear: LubecGear, mayKick = false, limits: LubecHandLimits = LUBEC_FREE_HANDS): LubecAttackChoice[] {
+  const held = lubecHeld(gear).filter((entry) => entry.weapon && !lubecHeldUnusable(entry, limits))
+  return [...held.flatMap((entry) => lubecFightAttacks(gear, entry.itemId, mayKick, limits)), ...fisticuffsAttacks(gear, mayKick, limits)]
+}
+
 /** Resolve an explicit use without silently replacing a now-illegal Punch with Kick. */
 export function lubecFightAttack(gear: LubecGear, weaponId: string | null, mayKick = false, attackId: string | null = null, limits: LubecHandLimits = LUBEC_FREE_HANDS): LubecAttackChoice | null {
   const attacks = lubecFightAttacks(gear, weaponId, mayKick, limits)

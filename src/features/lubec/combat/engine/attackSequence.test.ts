@@ -402,3 +402,30 @@ describe('card-set modes on combat rolls', () => {
     expect(low).toMatchObject({ roll: 15, success: true, removes: 2 })
   })
 })
+
+describe('where a hit on a fighter on the ground lands', () => {
+  const downEffect = { id: 'down', name: 'Knocked down', cause: 'Sweep', steps: [{ modifiers: [], labels: [], until: 'combat-end' as const, restrictions: [{ kind: 'down' as const }] }] }
+  const bat = inHand('bat', 'Bat', 1, { mode: 'melee', impact: 1, wounds: ['blunt'] })
+  const kick = { targetKey: ROY, weaponItemId: 'fisticuffs', attackId: 'kick', defense: null }
+  const swing = { targetKey: ROY, weaponItemId: 'bat', attackId: 'swing', defense: null }
+
+  /** Roy on the ground: his sheet's card and the posture the fight publishes. */
+  function royDown(records: CombatRecords): CombatRecords {
+    const sheets = records.sheets.map((entry) => (entry.sheetId === 'roy' ? { ...entry, sheet: { ...entry.sheet, effects: [downEffect] } } : entry))
+    const fight = { ...records.fight!, state: { ...state(records), combatants: state(records).combatants.map((entry) => (entry.key === ROY ? { ...entry, prone: true } : entry)) } }
+    return { ...records, sheets, fight }
+  }
+  const tableOf = (records: CombatRecords, aim: object) =>
+    defend(thrown(27, records, aim, false).records, { amount: 0 }, { landing: 30 }).plan.fight.state.attack!.landing!.table
+
+  it('lands a kick or a blunt swing at a fighter on the ground on its grounded table', () => {
+    expect(tableOf(royDown(fight([hero([bat]), roy()])), kick)).toBe('kickDown')
+    expect(tableOf(royDown(fight([hero([bat]), roy()])), swing)).toBe('swingDown')
+  })
+
+  it('keeps the standing tables for a target on their feet, and an untrained kick only for one on the ground', () => {
+    expect(tableOf(fight([hero([bat]), roy()]), swing)).toBe('swing')
+    const records = act(fight([hero([bat]), roy()]), { type: 'grant', combatantKey: HERO }).records
+    expect(() => act(records, { type: 'aim', actor: HERO, by: player, aim: kick })).toThrow('Kicking takes Scrapping or Boxing, or a target on the ground.')
+  })
+})
