@@ -6,7 +6,7 @@ import { lubecDroppedToast } from './gear/moveLabels'
 // What a drop says once its transaction is done: the Gear page's toast, or why nothing changed.
 async function dropSaying(onDrop: Exclude<LubecGearDrop, null>, item: LubecItem): Promise<string> {
   const r = await onDrop(item).catch(() => ({ ok: false as const, msg: `Could not drop ${item.name}. Nothing changed.` }))
-  return r.ok ? lubecDroppedToast(item) : r.msg
+  return r.ok ? r.said ?? lubecDroppedToast(item) : r.msg
 }
 
 /** A drop from a hand crosses to the GM's Items tab, so it waits on its transaction and then says what happened. */

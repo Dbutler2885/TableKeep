@@ -88,6 +88,7 @@ const SHEET_DEPENDENCIES: Readonly<Record<string, SheetDependency>> = {
   declare: actorSheet,
   pass: actorSheet,
   floorPickup: actorSheet,
+  drop: actorSheet,
   return: (command, fight, authority) => gmOnly(authority, selectionsOf((fight?.state.combatants ?? []).filter((entry) => entry.key === command.payload.combatantKey))),
 }
 

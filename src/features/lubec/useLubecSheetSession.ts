@@ -19,6 +19,9 @@ import { useLubecGmItems } from './items/useLubecGmItems'
 import type { CampaignScope } from '../campaign/firestorePaths'
 import type { LubecGmItem } from '../ruleSets/lubec/gear/gmItem'
 import type { LubecSheetViewProps } from './LubecSheetView'
+import { combatFloorDrop } from './combat/combatFloorDrop'
+import { liveFightOf, useLubecCombat } from './combat/combatWatch'
+import { useLubecCombatSend } from './combat/useLubecCombatSend'
 
 /** Where the sheets come from: the campaign's characters, all of them, or one NPC's sheet. */
 export type LubecSheetSource =
@@ -112,7 +115,11 @@ export function useLubecSheetSession({ source, campaignId, groupId, role, curren
   const carriers = useLubecSharedCarriers({ campaignId, groupId }, onCharacters, setError)
   const shared = sharedSeatForCharacter(onCharacters, character, { carriers, characters: store.characters, viewer, store, records })
   const viewStore = viewStoreForCharacter(store, character)
-  const sheetProps = character ? { character, editing, saveControls: store.saveControls?.(character.id), campaignStock, gearGive, shared, ...lubecSheetWiring(character, viewer, viewStore, records) } : null
+  const combat = useLubecCombat()
+  const send = useLubecCombatSend(currentUserId)
+  const wiring = character ? lubecSheetWiring(character, viewer, viewStore, records) : null
+  const onGearDrop = wiring && records ? combatFloorDrop(wiring.onGearDrop, records.sheet, { live: liveFightOf(combat.live), scope: { campaignId, groupId }, send, settle: () => store.settleSaves(character!.id) }) : null
+  const sheetProps = character && wiring ? { character, editing, saveControls: store.saveControls?.(character.id), campaignStock, gearGive, shared, ...wiring, onGearDrop } : null
   return { store, character, viewer, sheetProps }
 }
 

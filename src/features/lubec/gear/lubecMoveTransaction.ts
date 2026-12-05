@@ -65,7 +65,8 @@ export type LubecMoveRequest = {
   operationId?: string
 }
 
-export type LubecMoveResult = { ok: true } | { ok: false; msg: string }
+/** A move's answer: done, with its own words when it went somewhere other than the caller expects, or refused with why. */
+export type LubecMoveResult = { ok: true; said?: string } | { ok: false; msg: string }
 
 type Ref = DocumentReference<DocumentData>
 
