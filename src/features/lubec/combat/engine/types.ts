@@ -63,6 +63,8 @@ export type Combatant = CombatantSelection & {
   prone?: true
   /** What is in their hands, as anyone at the table can see it: what a Disarm can name. */
   held?: CombatHeldItem[]
+  /** Hands an injury has taken out of use, published so a hold on that hand ends as the wound lands (R5.2). */
+  handsOut?: CombatHand[]
   key: string
   ownerUserId: string
   name: string
@@ -82,6 +84,28 @@ export type Combatant = CombatantSelection & {
   proposedDeclaration?: CombatDeclaration | null
   /** The GM returned this choice; the same combatant must choose again. */
   declarationRejected?: boolean
+}
+/** A hand by side. */
+export type CombatHand = 'left' | 'right'
+/** The kind of hold a pair is: a standing Clinch, or a Ground Fight. */
+export type CombatPairKind = 'clinch' | 'ground'
+/**
+ * One active hold (R4.1): directed, one-to-one and fight-local. The holder (Clinch Holder, Ground Top) holds the
+ * held (Clinch Held, Ground Bottom) at a positive Hold Level, read on its table as one row; the row's hand and arm
+ * effects are stored as the concrete hands the hold takes and the arms it pins, so a step within the same row keeps them.
+ */
+export type CombatPair = {
+  id: string
+  kind: CombatPairKind
+  holderKey: string
+  heldKey: string
+  level: number
+  /** The row's stable id: C1, C2a, C2b, C3 or C4 for a Clinch. */
+  row: string
+  /** The holder's hands the hold occupies. */
+  holderHands: CombatHand[]
+  /** The held fighter's arms the hold pins: unusable, with anything in them kept in hand. */
+  pinned: CombatHand[]
 }
 /** One thing in a combatant's hands, published for the table: a stack keeps its quantity. */
 export type CombatHeldItem = { itemId: string; name: string; qty: number; hands: 'left' | 'right' | 'both' }
@@ -133,9 +157,15 @@ export type CombatManeuver = {
   result?: string | null
   /** What a Disarm knocked loose, exactly as it went to the Floor. */
   moved?: { itemId: string; name: string; qty: number } | null
+  /** A hold maneuver's Hold Level before and after it, and the row it now reads; `before` is absent for a new hold. */
+  hold?: { before?: number; level: number; row: string | null } | null
+  /** The new or changed hold waits on its holder's grip choice: the rolled level it offers rows up to. */
+  grip?: { level: number; holderKey: string; mode: CombatGripMode } | null
 }
+/** What a grip choice settles: a new hold, a Tighten that changed rows, or a hold a Break Free stepped down into a new C2. */
+export type CombatGripMode = 'new' | 'tighten' | 'step'
 /** How a closed or waiting attack ended, for the outcome banner. */
-export type CombatAttackOutcome = 'miss' | 'dodged' | 'caught' | 'dropped' | 'no-wound' | 'manual' | 'pending-wound' | 'wounded' | 'row-caught' | 'passed' | 'picked-up' | 'interrupted' | 'stopped' | 'succeeded' | 'failed'
+export type CombatAttackOutcome = 'miss' | 'dodged' | 'caught' | 'dropped' | 'no-wound' | 'manual' | 'pending-wound' | 'wounded' | 'row-caught' | 'passed' | 'picked-up' | 'interrupted' | 'stopped' | 'succeeded' | 'failed' | 'released'
 /** The wound table row a hit reached, and the Check or Save it asks the target for. */
 export type CombatWoundRow = {
   group: string
@@ -246,6 +276,8 @@ export type CombatState = {
   closing?: boolean
   /** A hit that knocked its target out of striking reach: a reminder on that attacker's next melee aim at them, never a reach rule. */
   outOfReach?: { attackerKey: string; targetKey: string; round: number }[]
+  /** Every active hold. A fighter is in at most one; a fight without the field has none. */
+  pairs?: CombatPair[]
   /** Per combatant, the Movement and Action Stages wounds took, by round, and the latest card's name. */
   lost?: Record<string, { movement: number[]; action: number[]; reason: string; wound?: string }>
 }

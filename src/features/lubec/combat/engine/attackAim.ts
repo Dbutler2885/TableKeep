@@ -9,6 +9,10 @@ import { isRoundAttack } from './roundAttacks'
 import type { CombatAim, CombatAttack, CombatCommand, Combatant, CombatFight, CombatFrozenAim, CombatHandler, CombatPlan, CombatSheet, CombatState } from './types'
 import { combatMayKick, requirePostureAllows } from './posture'
 import { requireAimItem } from './maneuvers'
+import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal } from './pairs'
+import { combatantKey } from './inputs'
+import type { CombatInputRound } from './inputModifiers'
+import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 
@@ -67,10 +71,22 @@ const sameUse = (before: CombatAim | null | undefined, after: CombatAim) =>
   before?.targetKey === after.targetKey && before.weaponItemId === after.weaponItemId && before.attackId === after.attackId && before.targetItemId === after.targetItemId
 
 export function readingFor(record: CombatSheet, aim: CombatAim, fight: CombatFight, fightId: string, mayKick: boolean): CombatAttackReading {
-  const modifiers = combatInputModifiers(record.sheet, { fightId, round: fight.state.round })
-  const reading = combatAttackReading(record.sheet, modifiers, aim.weaponItemId, aim.attackId, mayKick)
+  const context = { fightId, round: fight.state.round }
+  const modifiers = combatInputModifiers(record.sheet, context)
+  const limits = combatFighterHands(fight.state, combatantKey(record), record.sheet, context)
+  const reading = combatAttackReading(record.sheet, modifiers, aim.weaponItemId, aim.attackId, mayKick, limits)
   if (!reading) throw new Error(aim.attackId === 'kick' && !mayKick ? 'Kicking takes Scrapping or Boxing, or a target on the ground.' : 'That weapon cannot make that attack now. Choose again.')
   return reading
+}
+
+/** Refuse what the fighter's hold, or lack of one, does not put on their menu now (R2.2, R2.3, R4.2). */
+export function requireHoldAllows(state: CombatState, attacker: Combatant, aim: CombatAim, choice: LubecAttackChoice, record: CombatSheet, context: CombatInputRound) {
+  const item = record.sheet.gear.items.find((entry) => entry.id === aim.weaponItemId) ?? null
+  const refusal = holdRefusal(state, attacker, aim, choice, item)
+  if (refusal) throw new Error(refusal)
+  if (choice.maneuver !== 'clinch') return
+  const hands = clinchHandsRefusal(attacker.name, freeHands(record.sheet.gear, combatFighterHands(state, attacker.key, record.sheet, context)).length)
+  if (hands) throw new Error(hands)
 }
 
 export function requireAimPeople(state: CombatState, attacker: Combatant, aim: CombatAim) {
@@ -112,6 +128,7 @@ const aim: CombatHandler = (command, records, authority) => {
   const mayKick = combatMayKick(records, fight.state, record!.sheet, next.targetKey, context)
   const frozen = frozenAim(fight, attack, record!, next, command.envelope.fightId, mayKick)
   requirePostureAllows(records, fight.state, attacker, next.targetKey, frozen.choice, context)
+  requireHoldAllows(fight.state, attacker, next, frozen.choice, record!, context)
   const range = sameUse(attack.aim, next) ? attack.range ?? null : null
   return { fight: withAttack(fight, { ...attack, aim: next, frozen, range, repair: null }), items: [], logs: [] }
 }

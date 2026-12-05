@@ -27,5 +27,5 @@ export type CombatRoll = {
 export type CombatLog = { event: string; actor: string | null; roll?: CombatRoll; detail?: { event: string; roll?: CombatRoll } }
 
 /** Engine-owned requests. Later phase handlers publish these with their state change. */
-export type CombatAction = 'initiative' | 'movement' | 'declare' | 'reviewDeclaration' | 'attack' | 'defense' | 'catch' | 'check' | 'save' | 'location' | 'strength' | 'resist' | 'leave' | 'range' | 'repairSplit'
+export type CombatAction = 'initiative' | 'movement' | 'declare' | 'reviewDeclaration' | 'attack' | 'defense' | 'catch' | 'check' | 'save' | 'location' | 'strength' | 'resist' | 'grip' | 'leave' | 'range' | 'repairSplit'
 export type CombatPendingAction = { combatantKey: string; action: CombatAction }

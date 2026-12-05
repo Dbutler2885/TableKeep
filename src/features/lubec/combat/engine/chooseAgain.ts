@@ -8,11 +8,14 @@ import { isRoundAttack } from './roundAttacks'
 import { combatHands, type CombatInputRound } from './inputModifiers'
 import { combatantPosture, postureRefusal } from './posture'
 import { disarmItemGone } from './maneuvers'
+import { combatFighterHands, holdHandLimits, holdRefusal } from './pairs'
+import { combatantKey } from './inputs'
 import type { CombatAim, CombatAttack, CombatCommand, CombatFight, CombatHandler, CombatPlan, CombatRecords, CombatSheet, CombatState } from './types'
 
 /** The weapon and its use are still in a usable hand. Whether this attacker may kick was settled when the attack was aimed. */
-export const weaponInHand = (record: CombatSheet, aim: Pick<CombatAim, 'weaponItemId' | 'attackId'>, context: CombatInputRound | null = null): boolean =>
-  Boolean(lubecFightAttack(record.sheet.gear, aim.weaponItemId, true, aim.attackId, combatHands(record.sheet, context)))
+/** With `state`, a hand the fighter's hold takes counts as out of use too. */
+export const weaponInHand = (record: CombatSheet, aim: Pick<CombatAim, 'weaponItemId' | 'attackId'>, context: CombatInputRound | null = null, state: CombatState | null = null): boolean =>
+  Boolean(lubecFightAttack(record.sheet.gear, aim.weaponItemId, true, aim.attackId, state ? combatFighterHands(state, combatantKey(record), record.sheet, context) : combatHands(record.sheet, context)))
 
 /** Why the declared attack no longer works from where the fighters are now, or null when it still does. */
 export function declaredPostureRefusal(state: CombatState, attack: CombatAttack, records: Pick<CombatRecords, 'sheets'>, context: CombatInputRound | null): string | null {
@@ -23,7 +26,22 @@ export function declaredPostureRefusal(state: CombatState, attack: CombatAttack,
     { name: attacker.name, posture: combatantPosture(read, attacker, context) },
     { name: target.name, posture: combatantPosture(read, target, context) },
     attack.frozen!.choice,
-  )
+  ) ?? declaredHoldRefusal(state, attack, records.sheets[0] ?? null, context)
+}
+
+/**
+ * Why a hold made since Declare, or one that has ended, takes the declared action off the attacker's menu: being
+ * clinched, a pinned weapon arm, a hold to Tighten or Break Free that is gone. Null while it is still legal (R1.2).
+ */
+function declaredHoldRefusal(state: CombatState, attack: CombatAttack, record: CombatSheet | null, context: CombatInputRound | null): string | null {
+  const attacker = combatantOf(state, attack.attackerKey)
+  const item = record?.sheet.gear.items.find((entry) => entry.id === attack.aim!.weaponItemId) ?? null
+  const refusal = holdRefusal(state, attacker, attack.aim!, attack.frozen!.choice, item)
+  if (refusal || !record) return refusal
+  // In hand, but in a hand the hold now takes.
+  if (!weaponInHand(record, attack.aim!, context) || weaponInHand(record, attack.aim!, context, state)) return null
+  const why = holdHandLimits(state, attacker.key).map((limit) => limit.why)[0]
+  return `The ${attack.frozen!.weaponName} is in a hand the hold takes: ${why}.`
 }
 
 /** What has gone since Declare: the target Out, the weapon out of hand or out of use, or the position the attack needed. */
@@ -78,7 +96,7 @@ const floorPickup: CombatHandler = (command, records, authority): CombatPlan => 
   if (!gone.weapon) throw new Error('Your declared weapon is still in hand.')
   const itemCommand = { commandId: command.envelope.id, role: 'pickup' }
   const taken = lubecTakeDetached(fight.state.floor, String(command.payload.itemId), 1, itemCommand)
-  const arrival = lubecPlaceDetached(record.sheet.gear, taken.detached, itemCommand, 'hands', combatHands(record.sheet, { fightId: command.envelope.fightId, round: fight.state.round }))
+  const arrival = lubecPlaceDetached(record.sheet.gear, taken.detached, itemCommand, 'hands', combatFighterHands(fight.state, attacker.key, record.sheet, { fightId: command.envelope.fightId, round: fight.state.round }))
   if (!arrival.ok) throw new Error(`${attacker.name} has no free hand for the ${taken.detached.item.name}.${lubecNoHandWhy(arrival.msg)}`)
   const event = `${attacker.name} picked up the ${taken.detached.item.name}, using the action.`
   return { fight: usedTurn(fight, attack, 'picked-up', { floor: taken.records }), items: [], logs: [{ event, actor: attacker.key }], sheets: [{ selection: { kind: attacker.kind, sheetId: attacker.sheetId }, gear: arrival.gear }] }

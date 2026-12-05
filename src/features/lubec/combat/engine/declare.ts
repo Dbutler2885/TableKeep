@@ -1,6 +1,7 @@
 import { combatSkipsStages } from './inputs'
 import { lubecEffectiveHandle } from '../../../ruleSets/lubec/derivations'
-import { freeze, readCombatAim, readingFor, requireAimPeople } from './attackAim'
+import { freeze, readCombatAim, readingFor, requireAimPeople, requireHoldAllows } from './attackAim'
+import { fullDefenseRefusal } from './pairs'
 import { clampHandle } from './attackMath'
 import { attackRepair, combatantOf, combatSheetOf, requireOpponent } from './attackParty'
 import type { CombatLog } from './combatFeedback'
@@ -89,6 +90,8 @@ function fullDefense(fight: CombatFight, declarer: Combatant, record: CombatShee
   const against = command.payload.against
   if (!isText(against)) throw new Error('Full Defense names the one person you guard against.')
   requireOpponent(fight.state, declarer, against)
+  const held = fullDefenseRefusal(fight.state, declarer)
+  if (held) throw new Error(held)
   const total = fullPool(fight, record, command.payload.aim, command.envelope.fightId)
   return { ran: false, full: true, aim: null, frozen: null, total, lines: [{ against, amount: total }], sourceRevision: record.revision ?? 0 }
 }
@@ -100,6 +103,7 @@ function attackDeclaration(fight: CombatFight, declarer: Combatant, record: Comb
   const context = { fightId: command.envelope.fightId, round: fight.state.round }
   const frozen = freeze(record, aim, readingFor(record, aim, fight, command.envelope.fightId, combatMayKick(records, fight.state, record.sheet, aim.targetKey, context)))
   requirePostureAllows(records, fight.state, declarer, aim.targetKey, frozen.choice, context)
+  requireHoldAllows(fight.state, declarer, aim, frozen.choice, record, context)
   return { ran: false, full: false, aim, frozen, total: frozen.total, lines: aim.defense ? [aim.defense] : [], sourceRevision: frozen.sourceRevision }
 }
 

@@ -4,7 +4,9 @@ import { lubecSpendRound } from '../../../ruleSets/lubec/gear/attack'
 import { lubecDetachFromGear, type LubecDetachedItem } from '../../../ruleSets/lubec/gear/detachedItems'
 import type { LubecGear } from '../../../ruleSets/lubec/gear/gearRecord'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
-import { readCombatAim, repairPlan } from './attackAim'
+import { readCombatAim, repairPlan, requireHoldAllows } from './attackAim'
+import { releaseState } from './holds'
+import { combatFighterHands, freeHands, holdAttackSources } from './pairs'
 import { combatAttackResult, type CombatAttackResult } from './attackMath'
 import { attackAt, attackRepair, combatantOf, combatSheetOf, requireOpponent } from './attackParty'
 import type { CombatLog, CombatRollBreakdown } from './combatFeedback'
@@ -42,6 +44,7 @@ function spend(gear: LubecGear, weaponItemId: string, choice: LubecAttackChoice,
 
 function requireStillLegal(state: CombatState, record: CombatSheet, attack: CombatAttack, context: { fightId: string; round: number }) {
   if (!weaponInHand(record, attack.aim!, context)) throw new Error('That weapon is no longer in hand. Choose again.')
+  if (attack.frozen!.choice.maneuver === 'clinch') requireHoldAllows(state, combatantOf(state, attack.attackerKey), attack.aim!, attack.frozen!.choice, record, context)
   const position = declaredPostureRefusal(state, attack, { sheets: [record] }, context)
   if (position) throw new Error(`${position} Choose again.`)
 }
@@ -149,6 +152,7 @@ function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
   const attacker = combatantOf(state, attack.attackerKey)
   const target = requireOpponent(state, attacker, attack.aim!.targetKey)
   requireStillLegal(state, record, attack, { fightId: command.envelope.fightId, round: state.round })
+  if (frozen.choice.maneuver === 'release') return releasePlan(fight, attack)
   const spent = spend(record.sheet.gear, attack.aim!.weaponItemId, frozen.choice, command.envelope.id)
   // A ranged attack at an evader takes the evasion penalty off the attack number, beside the GM's range.
   const evasion = evasionFor(state, target.key, frozen.choice)
@@ -157,7 +161,8 @@ function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
   // A task-only Handle penalty ("-20 Handle on ranged actions") comes off the attack number for an attack that is that action.
   const task = combatTaskPenalty(record, actions, context, 'Handle')
   const attackNumber = adjustedAttackNumber(attack, evasion) + task
-  const mode = combatRollMode(record, { kind: 'attack', stat: 'Handle', actions }, context, calledSources(command.payload))
+  const free = freeHands(record.sheet.gear, combatFighterHands(state, attacker.key, record.sheet, context)).length
+  const mode = combatRollMode(record, { kind: 'attack', stat: 'Handle', actions }, context, [...calledSources(command.payload), ...holdAttackSources(state, attacker.key, frozen.choice, free)])
   const rolled = rollWithMode(entropy, 'attack', mode.mode, (die) => combatAttackResult(die, attackNumber), betterAttack)
   const result: CombatAttackResult = { ...rolled.kept, ...modeRecord(mode, rolled.dice) }
   const log = rollLog(state, attacker, target, frozen, { result, evasion, breakdown: { name: 'Attack number', target: attackNumber, parts: [...frozenParts(frozen), ...rollParts(attack, evasion, task)] } })
@@ -166,6 +171,13 @@ function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
     logs: [isPrivateSide(state, attack, attacker.key) ? privateRollLog(log) : log],
     sheets: spent.gear ? [{ selection: { kind: attacker.kind, sheetId: attacker.sheetId }, gear: spent.gear }] : [],
   }
+}
+
+/** Release takes no roll: the holder's Action on their turn ends the hold (R4.6). */
+function releasePlan(fight: CombatFight, attack: CombatAttack): CombatPlan {
+  const spent = { ...fight.state, combatants: spentOnce(fight.state, attack.attackerKey) }
+  const released = releaseState(spent, attack)
+  return { fight: { ...fight, state: released.state }, items: [], logs: released.logs }
 }
 
 const adjustedAttackNumber = (attack: CombatAttack, evasion: CombatEvasion | null) =>
@@ -184,6 +196,8 @@ const roll: CombatHandler = (command, records, authority, entropy) => {
   requireDue(fight.state, attacker, record!)
   if (attack.splitRepair) throw new Error('Waiting for the split to be repaired.')
   if (!isRoundAttack(fight.state, attack)) return rollPlan(fight, attack, record!, command, entropy)
+  // What has gone since Declare is a choice to make again, before the split is read from a weapon that may be out of use.
+  requireStillLegal(fight.state, record!, attack, { fightId: command.envelope.fightId, round: fight.state.round })
   // A declared attack rolls only once its split still fits the pool, or has been split again.
   const split = checkSplit(fight, attacker.key, records, command.envelope.fightId)
   if (split.kind === 'choose') return { fight: { ...fight, state: split.state }, items: [], logs: [split.log] }

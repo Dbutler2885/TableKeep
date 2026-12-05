@@ -1,7 +1,7 @@
 import type { LubecItem, LubecWoundKind } from './gearRecord'
 
 /** A declared melee maneuver: an opposed Strength contest after the ordinary Handle roll and Defense, never a strike. */
-export type LubecManeuverId = 'disarm'
+export type LubecManeuverId = 'disarm' | 'clinch' | 'tighten' | 'release' | 'breakFree'
 
 export type LubecAttackChoice = {
   id: string
@@ -62,8 +62,15 @@ const meleeChoices = (item: LubecItem): LubecAttackChoice[] => [
 const MODE_CHOICES = { melee: meleeChoices, thrown: (item: LubecItem) => [thrownChoice(item)], firearm: (item: LubecItem) => [shootChoice(item)] }
 
 /** The maneuvers, in menu order. They take no weapon and no hand: Disarm works with both hands full. */
+const maneuver = (id: LubecManeuverId, name: string): LubecAttackChoice =>
+  ({ id, name, start: '', wound: '', armor: 'blunt', str: true, skill: 'grappling', melee: true, maneuver: id, impact: 0 })
+
 export const LUBEC_MANEUVERS: Readonly<Record<LubecManeuverId, LubecAttackChoice>> = {
-  disarm: { id: 'disarm', name: 'Disarm', start: '', wound: '', armor: 'blunt', str: true, skill: 'grappling', melee: true, maneuver: 'disarm', impact: 0 },
+  disarm: maneuver('disarm', 'Disarm'),
+  clinch: maneuver('clinch', 'Clinch'),
+  tighten: maneuver('tighten', 'Tighten'),
+  release: maneuver('release', 'Release'),
+  breakFree: maneuver('breakFree', 'Break Free'),
 }
 
 export const lubecManeuverChoices = (): LubecAttackChoice[] => Object.values(LUBEC_MANEUVERS)
@@ -74,3 +81,15 @@ export function lubecWeaponAttacks(item: LubecItem | null): LubecAttackChoice[] 
   if (item.kind !== 'weapon') return []
   return MODE_CHOICES[item.mode ?? 'melee'](item)
 }
+
+/**
+ * A weapon's physical reach (R2.2): its recorded reach, or for the game's own .38 revolver and shotgun, which were
+ * stocked before reach was recorded, their approved classification by stock picture. Never inferred from a range band,
+ * a size or a name; null until someone records it.
+ */
+export function lubecWeaponReach(item: Pick<LubecItem, 'reach' | 'art'>): 'short' | 'long' | null {
+  if (item.reach) return item.reach
+  return STOCK_REACH[item.art ?? ''] ?? null
+}
+
+const STOCK_REACH: Readonly<Record<string, 'short' | 'long'>> = { revolver: 'short', shotgun: 'long', bat: 'long', knife: 'short' }

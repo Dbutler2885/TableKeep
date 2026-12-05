@@ -17,6 +17,8 @@ import { requireDue } from './declare'
 import { combatIncapacity, combatSkipsStages } from './inputs'
 import { combatInputModifiers } from './inputModifiers'
 import { rollDiceOf, valueBreakdownOf } from './rollBreakdown'
+import { settleBreakFree, settleClinch, settleTighten } from './holds'
+import { holdStrengthSources } from './pairs'
 import type { CombatAim, CombatAttack, CombatCommand, Combatant, CombatContestSide, CombatFight, CombatHandler, CombatManeuver, CombatPlan, CombatSheet, CombatState } from './types'
 
 // Way A (R3.2): a maneuver is declared and rolled as an ordinary melee attack,
@@ -61,7 +63,7 @@ export function rollContest(strength: number, mode: CombatMode, entropy: CombatE
   return { ...rolled.kept, ...modeRecord(mode, rolled.dice) }
 }
 
-/** The fixed modes a maneuver gives a side's Strength roll; none for Disarm. */
+/** The resisting side's Strength: no Disarm, Clinch or Tighten gives it a fixed mode. */
 const NO_SOURCES: LubecModeSource[] = []
 
 type Side = 'attacker' | 'target'
@@ -122,13 +124,36 @@ function stoppedWords(state: CombatState, attack: CombatAttack, net: number): st
   return attack.defense?.success ? `${target}'s Defense took it to ${net}: stopped before Strength.` : `Quality ${net}: stopped before Strength.`
 }
 
-/** The attacker's Strength, on their own turn; the target then resists on theirs. */
+/** The attacker's Strength, on their own turn; the target then resists on theirs. Break Free has no resisting roll (R4.5). */
 export function attackerContest(fight: CombatFight, attack: CombatAttack, record: CombatSheet, command: CombatCommand, entropy: CombatEntropy): CombatPlan {
   const attacker = combatantOf(fight.state, attack.attackerKey)
-  const { rolled, breakdown } = sideRoll(record, command, fight.state.round, entropy, 'maneuver-strength', NO_SOURCES)
+  const fixed = holdStrengthSources(fight.state, attacker.key, attack.frozen!.choice.maneuver)
+  const { rolled, breakdown } = sideRoll(record, command, fight.state.round, entropy, 'maneuver-strength', fixed)
   const maneuver: CombatManeuver = { ...attack.maneuver, attacker: rolled }
+  const rolledLog = contestLog(attacker, 'attacker', rolled, breakdown)
+  if (attack.frozen!.choice.maneuver === 'breakFree') {
+    const impact = attack.net! + rolled.contribution
+    const settled = settleBreakFree(fight.state, { ...attack, maneuver, repair: null }, impact)
+    const impactLog: CombatLog = { event: `Impact ${impact} = Quality ${attack.net} + ${rolled.contribution} Strength.`, actor: attacker.key }
+    return { fight: { ...fight, state: settled.state }, items: [], logs: [rolledLog, impactLog, ...holdLog(settled.state), ...settled.logs] }
+  }
   const state = { ...fight.state, attack: { ...attack, step: 'resist', maneuver, repair: null }, pendingActions: stepRequest(attack.aim!.targetKey, 'resist') }
-  return { fight: { ...fight, state }, items: [], logs: [contestLog(attacker, 'attacker', rolled, breakdown)] }
+  return { fight: { ...fight, state }, items: [], logs: [rolledLog] }
+}
+
+/** The closed maneuver's result as one log line, when it closed. */
+function holdLog(state: CombatState): CombatLog[] {
+  const closed = state.attack?.closed ? state.attack : null
+  const result = closed?.maneuver?.result
+  return closed && result ? [{ event: result, actor: closed.attackerKey }] : []
+}
+
+/** What the contest's Impact does, by maneuver: a Disarm moves gear, a Clinch or Tighten changes a hold. */
+function settleContest(state: CombatState, attack: CombatAttack, record: CombatSheet, impact: number): Settled {
+  const kind = attack.frozen!.choice.maneuver
+  if (kind === 'disarm') return settleDisarm(state, attack, record, impact)
+  const settled = kind === 'clinch' ? settleClinch(state, attack, impact) : settleTighten(state, attack, impact)
+  return { state: settled.state, logs: [...holdLog(settled.state), ...settled.logs], sheets: [] }
 }
 
 type Settled = { state: CombatState; logs: CombatLog[]; sheets: NonNullable<CombatPlan['sheets']> }
@@ -185,7 +210,7 @@ const resist: CombatHandler = (command, records, authority, entropy) => {
   const side = idle ? null : sideRoll(record!, command, fight.state.round, entropy, 'maneuver-resist', NO_SOURCES)
   const maneuver: CombatManeuver = { ...attack.maneuver, target: side?.rolled ?? null, ...(idle ? { targetIdle: true as const } : {}) }
   const impact = attack.net! + maneuver.attacker!.contribution - (side?.rolled.contribution ?? 0)
-  const settled = settleDisarm(fight.state, { ...attack, maneuver, repair: null }, record!, impact)
+  const settled = settleContest(fight.state, { ...attack, maneuver, repair: null }, record!, impact)
   const rolledLog = side ? [contestLog(target, 'target', side.rolled, side.breakdown)] : [{ event: `${target.name} is ${combatIncapacity(target)} and cannot resist.`, actor: target.key }]
   const impactLog: CombatLog = { event: impactWords(attack.net!, maneuver, impact), actor: attack.attackerKey }
   return { fight: { ...fight, state: settled.state }, items: [], logs: [...rolledLog, impactLog, ...settled.logs], sheets: settled.sheets }

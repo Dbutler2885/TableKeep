@@ -30,6 +30,7 @@ function NumberField({ label, value, min, max, onValue, placeholder }: NumberPro
 
 const MODES = [['melee', 'Melee', 'Strength adds'], ['firearm', 'Firearm', 'no Strength, takes rounds'], ['thrown', 'Thrown', 'Strength adds, from a distance']] as const
 const REACHES = [['long', 'Long', 'like a bat; not on the ground'], ['short', 'Short', 'like a knife; works in a grapple']] as const
+const GUN_REACHES = [['long', 'Long', 'like a shotgun; not in a grapple'], ['short', 'Short', 'like a .38; works in a grapple']] as const
 const TABLE_CHOICES = Object.entries(TABLES).filter(([k]) => k !== 'fisticuffs')
 
 const toggled = (list: readonly LubecWoundKind[], w: LubecWoundKind) => (list.includes(w) ? list.filter((x) => x !== w) : [...list, w])
@@ -88,10 +89,12 @@ function HandlingFields(props: KindProps) {
   )
 }
 
-// A melee weapon's reach, or a firearm's rounds; a thrown weapon has neither.
+// A melee weapon's reach, or a firearm's rounds and reach; a thrown weapon has neither.
 function ModeFields(props: KindProps) {
   const { fields, onFields } = props
-  if (fields.mode === 'firearm') return <FirearmFields {...props} />
+  if (fields.mode === 'firearm') {
+    return <><FirearmFields {...props} /><Choices name="reach" value={fields.reach} options={GUN_REACHES} onPick={(reach) => onFields({ ...fields, reach })} className="choices w-melee" /></>
+  }
   if (fields.mode === 'thrown') return null
   return <Choices name="reach" value={fields.reach} options={REACHES} onPick={(reach) => onFields({ ...fields, reach })} className="choices w-melee" />
 }

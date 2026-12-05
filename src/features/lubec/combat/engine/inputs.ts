@@ -6,6 +6,7 @@ import { lubecHoles } from '../../../ruleSets/lubec/holes'
 import { lubecSheetModifiers } from '../../../ruleSets/lubec/modifiers'
 import { lubecNpcFightSummary } from '../../fight/lubecNpcFightSummary'
 import { lubecHeld } from '../../../ruleSets/lubec/gear/held'
+import { lubecHandLimits } from '../../../ruleSets/lubec/handLimits'
 import type { LubecGear } from '../../../ruleSets/lubec/gear/gearRecord'
 import type { Combatant, CombatantSelection, CombatHeldItem, CombatSheet } from './types'
 import { LUBEC_CONDITION_NAMES } from '../../../ruleSets/lubec/condition'
@@ -31,7 +32,7 @@ export function combatSetupIssues(selections: CombatantSelection[], sheets: Comb
   })
 }
 
-export type CombatPublicSummary = Pick<Combatant, 'name' | 'portraitPath' | 'armor' | 'unconscious' | 'condition' | 'prone' | 'held'> & { speed: number | null }
+export type CombatPublicSummary = Pick<Combatant, 'name' | 'portraitPath' | 'armor' | 'unconscious' | 'condition' | 'prone' | 'held' | 'handsOut'> & { speed: number | null }
 
 /** What is in someone's hands, as the table sees it: each thing once, with its whole stack. */
 export const combatHeldItems = (gear: LubecGear): CombatHeldItem[] =>
@@ -50,7 +51,14 @@ export const combatPublicSummary = (record: CombatSheet): CombatPublicSummary =>
   speed: lubecCurrentValue(record.sheet, 'Speed', lubecSheetModifiers(record.sheet)),
   armor: lubecNpcFightSummary(record.sheet).armor,
   held: combatHeldItems(record.sheet.gear),
+  ...handsOutOf(record),
 })
+
+/** Hands an injury has taken out of use, so a hold on one ends as the wound lands; absent for none. */
+function handsOutOf(record: CombatSheet): Pick<Combatant, 'handsOut'> {
+  const out = lubecHandLimits(record.sheet.effects).unusable.map((limit) => (limit.slot === 0 ? 'left' as const : 'right' as const))
+  return out.length ? { handsOut: out } : {}
+}
 
 /** Only explicit public fields cross the private-sheet boundary. */
 export function publicCombatant(record: CombatSheet): Combatant {

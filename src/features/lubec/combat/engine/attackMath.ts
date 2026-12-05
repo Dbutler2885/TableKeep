@@ -7,6 +7,7 @@ import { lubecSkillBonus } from '../../../ruleSets/lubec/skills'
 import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
 import { lubecFightAttack } from '../../fight/lubecFightWeapons'
 import { combatHands } from './inputModifiers'
+import type { LubecHandLimits } from '../../../ruleSets/lubec/handLimits'
 
 /** The skill each kind of attack adds, best first: fighting for melee, shooting for a gun, Throwing Arm for a throw. */
 const ATTACK_SKILLS: Readonly<Record<LubecAttackChoice['skill'], readonly string[]>> = {
@@ -34,8 +35,8 @@ export const combatFightingTraining = (sheet: Pick<LubecCharacterSheet, 'skills'
   combatAttackSkill(sheet, 'fighting') !== null
 
 /** The hands an attack is made with: the weapon's own, or Fisticuffs' free hands. */
-function attackHands(sheet: LubecCharacterSheet, weaponItemId: string): LubecHands {
-  if (weaponItemId === LUBEC_FISTICUFFS_ID || weaponItemId === LUBEC_MANEUVER_ID) return lubecFisticuffsHands(sheet.gear, combatHands(sheet, null)) ?? 'both'
+function attackHands(sheet: LubecCharacterSheet, weaponItemId: string, limits: LubecHandLimits): LubecHands {
+  if (weaponItemId === LUBEC_FISTICUFFS_ID || weaponItemId === LUBEC_MANEUVER_ID) return lubecFisticuffsHands(sheet.gear, limits) ?? 'both'
   // Only a held weapon has a legal use, so it is always found here.
   return lubecHeld(sheet.gear).find((held) => held.itemId === weaponItemId)!.hands
 }
@@ -55,12 +56,13 @@ export const clampHandle = (value: number): number => Math.max(0, Math.min(100, 
 
 /** The attack Handle a weapon and use give, or null when the use is not legal now or Handle is a hole. */
 /** `mayKick`: the attacker has a fighting skill or the target is on the ground (see combatMayKick). */
-export function combatAttackReading(sheet: LubecCharacterSheet, modifiers: readonly LubecModifier[], weaponItemId: string, attackId: string, mayKick: boolean): CombatAttackReading | null {
-  // A weapon in a hand an active card takes out, or a two-handed one it forbids, has no legal use.
-  const choice = lubecFightAttack(sheet.gear, weaponItemId, mayKick, attackId, combatHands(sheet, null))
+/** `limits`: the hands this fighter can use, with any hold's occupation (see combatFighterHands). */
+export function combatAttackReading(sheet: LubecCharacterSheet, modifiers: readonly LubecModifier[], weaponItemId: string, attackId: string, mayKick: boolean, limits: LubecHandLimits = combatHands(sheet, null)): CombatAttackReading | null {
+  // A weapon in a hand an active card or a hold takes out, or a two-handed one it forbids, has no legal use.
+  const choice = lubecFightAttack(sheet.gear, weaponItemId, mayKick, attackId, limits)
   if (!choice) return null
   const wielder = { strength: lubecCurrentValue(sheet, 'Strength', modifiers), handle: lubecEffectiveHandle(sheet, modifiers) }
-  const handle = lubecAttackHandle(wielder, sheet.gear, { weapon: weaponOf(sheet, weaponItemId), hands: attackHands(sheet, weaponItemId) }).total
+  const handle = lubecAttackHandle(wielder, sheet.gear, { weapon: weaponOf(sheet, weaponItemId), hands: attackHands(sheet, weaponItemId, limits) }).total
   if (handle === null) return null
   const skill = combatAttackSkill(sheet, choice.skill)
   return { choice, handle, skill, total: clampHandle(handle + (skill?.bonus ?? 0)) }

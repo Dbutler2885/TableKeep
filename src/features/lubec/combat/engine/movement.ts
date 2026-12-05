@@ -11,7 +11,8 @@ import type { CombatEntropy } from './commandEntropy'
 import { requireDue } from './declare'
 import { movementLost, withLostStages, withLostMovements } from './stages'
 import type { Combatant, CombatFight, CombatHandler, CombatMovement, CombatMovementChoice, CombatPickupClaim, CombatPlan, CombatRecords, CombatSheet, CombatState } from './types'
-import { combatHands, combatMovementLimits, type CombatInputRound } from './inputModifiers'
+import { combatMovementLimits, type CombatInputRound } from './inputModifiers'
+import { combatFighterHands, holdMovementRefusal } from './pairs'
 
 const CHOICES: readonly CombatMovementChoice[] = ['stay', 'run', 'evade', 'pickup', 'leave', 'stand']
 
@@ -38,11 +39,11 @@ function readClaim(state: CombatState, raw: unknown): { claim: CombatPickupClaim
 }
 
 /** A pickup needs a free hand for the item now; settlement checks the hands again. */
-function requireFreeHand(combatant: Combatant, records: CombatRecords, item: LubecItem) {
+function requireFreeHand(state: CombatState, combatant: Combatant, records: CombatRecords, item: LubecItem) {
   const record = combatSheetOf(records, combatant)
   const repair = attackRepair(combatant, record)
   if (repair) throw new Error(repair)
-  const placed = place(record!.sheet.gear, 'hands', item, null, combatHands(record!.sheet, null))
+  const placed = place(record!.sheet.gear, 'hands', item, null, combatFighterHands(state, combatant.key, record!.sheet, null))
   if (!placed.ok) throw new Error(`${combatant.name} has no free hand for the ${item.name}.${lubecNoHandWhy(placed.msg)}`)
 }
 
@@ -79,10 +80,12 @@ function chosen(state: CombatState, combatant: Combatant, raw: Record<string, un
   const choice = readChoice(raw.choice)
   const record = combatSheetOf(records, combatant)
   requireDownChoice(combatant, record, choice)
+  const held = holdMovementRefusal(state, combatant.key, choice)
+  if (held) throw new Error(held)
   requireAllowed(combatant, record, choice, context)
   if (choice !== 'pickup') return { choice, pickup: null, leave: leaveOf(combatant, choice) }
   const { claim, item } = readClaim(state, raw.pickup)
-  requireFreeHand(combatant, records, item)
+  requireFreeHand(state, combatant, records, item)
   return { choice, pickup: claim, leave: null }
 }
 

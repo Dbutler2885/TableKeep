@@ -17,6 +17,8 @@ import { combatResultsHandlers, withRoundFlow } from './roundAttacks'
 import { combatSplitRepairHandlers } from './splitRepair'
 import { combatFloorDropHandlers } from './floorDrop'
 import { combatManeuverHandlers } from './maneuvers'
+import { combatHoldHandlers } from './holds'
+import { settlePairs } from './pairs'
 import type { CombatWound } from '../woundTypes'
 import type { Combatant, CombatCommand, CombatHandler, CombatPlan, CombatRecords, CombatState, StartPayload } from './types'
 
@@ -81,8 +83,9 @@ const end: CombatHandler = (command, records, authority) => {
   if (fight.state.woundOutbox.length) throw new Error('Wounds must be delivered before combat can end.')
   const state = settleCombatAttack(fight.state)
   const exported = lubecExportDetached(state.floor, records.items)
+  // Every hold ends with the fight (R5.3); the GM narrates any restraint that goes on outside Combat.
   return {
-    fight: { ...fight, status: 'ended', state: { ...state, floor: exported.floor } },
+    fight: { ...fight, status: 'ended', state: { ...state, floor: exported.floor, pairs: [] } },
     control: null, items: exported.drops.map((value) => ({ id: value.id, value })),
     logs: [{ event: 'Combat ended. Floor returned to GM Items.', actor: null }],
   }
@@ -105,7 +108,7 @@ const interrupt: CombatHandler = (command, records, authority) => {
   return { fight: { ...fight, state: settleCombatAttack(fight.state) }, items: [], logs: [{ event: 'Attack interrupted: attacker Out.', actor: attacker.key }] }
 }
 
-export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers, ...combatFloorDropHandlers, ...combatManeuverHandlers }
+export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers, ...combatFloorDropHandlers, ...combatManeuverHandlers, ...combatHoldHandlers }
 
 /** A command that changes what someone holds publishes their hands with it, so a Disarm never names what has gone. */
 function withHeldPublished(plan: CombatPlan): CombatPlan {
@@ -115,8 +118,15 @@ function withHeldPublished(plan: CombatPlan): CombatPlan {
   return { ...plan, fight: { ...plan.fight, state: { ...plan.fight.state, combatants } } }
 }
 
+/** Every hold the fight no longer allows ends in the same command that changed it, before anyone acts on it (R5.2, R5.3). */
+function withPairsSettled(plan: CombatPlan): CombatPlan {
+  const settled = settlePairs(plan.fight.state)
+  if (settled.state === plan.fight.state) return plan
+  return { ...plan, fight: { ...plan.fight, state: settled.state }, logs: [...plan.logs, ...settled.logs] }
+}
+
 export function planCombatCommand(command: CombatCommand, records: CombatRecords, authority: Parameters<CombatHandler>[2], handlers = combatLifecycleHandlers, entropy = combatEntropy(command)): CombatPlan {
   const handler = handlers[command.payload.type]
   if (!handler) throw new Error('Unknown combat command.')
-  return withRoundFlow(withHeldPublished(handler(command, records, authority, entropy)), entropy)
+  return withRoundFlow(withPairsSettled(withHeldPublished(handler(command, records, authority, entropy))), entropy)
 }
