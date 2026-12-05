@@ -312,11 +312,10 @@ describe('Evasive Movement', () => {
     return act(npcs, { type: 'settleMovement', dice: [speedRoll] })
   }
 
-  /** Wayne declares `aim` at Roy; Roy, who evaded, can only guard; Dale guards too. Wayne then attacks alone. */
+  /** Wayne declares `aim` at Roy; Roy, who evaded, has nothing to declare; Dale guards. Wayne then attacks alone. */
   function declared(records: CombatRecords, aim: object = rockAt) {
     let current = act(records, { type: 'declare', actor: HERO, by: player, aim }).records
     current = act(current, { type: 'answerDeclaration', combatantKey: HERO, approve: true }).records
-    current = act(current, { type: 'declare', actor: ROY, full: true, against: HERO }).records
     return act(current, { type: 'declare', actor: DALE, full: true, against: HERO }).records
   }
 
@@ -332,11 +331,24 @@ describe('Evasive Movement', () => {
     expect(who(records, ROY).movement!.evasion).toEqual({ roll: 80, speed: 56, success: false, penalty: 0 })
   })
 
-  it('spends the evader\'s action: no attack, but Full Defense still guards', () => {
-    const settled = evaded(47).records
-    const wayne = act(act(settled, { type: 'declare', actor: HERO, by: player, aim: rockAt }).records, { type: 'answerDeclaration', combatantKey: HERO, approve: true }).records
-    expect(() => act(wayne, { type: 'declare', actor: ROY, aim: royThrow })).toThrow('Roy moved evasively, which uses the action: no attack this round. Declare Full Defense instead.')
-    expect(who(act(wayne, { type: 'declare', actor: ROY, full: true, against: HERO }).records, ROY).declaration).toMatchObject({ full: true, lines: [{ against: HERO }] })
+  it('spends the evader\'s action as Movement settles: no attack, no Defense, and no turn to declare, whether or not the roll succeeds', () => {
+    for (const speedRoll of [47, 80]) {
+      const settled = evaded(speedRoll).records
+      expect(who(settled, ROY).declaration).toEqual({ ran: false, evaded: true, full: false, aim: null, frozen: null, total: 0, lines: [], sourceRevision: 0 })
+      const wayne = act(act(settled, { type: 'declare', actor: HERO, by: player, aim: rockAt }).records, { type: 'answerDeclaration', combatantKey: HERO, approve: true }).records
+      expect(state(wayne).pendingActions).toEqual([{ combatantKey: DALE, action: 'declare' }])
+      expect(() => act(wayne, { type: 'declare', actor: ROY, full: true, against: HERO })).toThrow("It is Dale's turn to declare.")
+      const attacking = act(wayne, { type: 'declare', actor: DALE, full: true, against: HERO }).records
+      expect(state(attacking).phase).toBe('attack')
+      expect(() => act(attacking, { type: 'declare', actor: ROY, full: true, against: HERO })).toThrow('Declaring is not open.')
+    }
+  })
+
+  it('leaves the evader no Defense against a hit', () => {
+    const attack = ranged(declared(evaded(80).records))
+    const hit = roll(attack, HERO, rockAt, [1, 30, 4])
+    expect(state(hit.records).attack!.step).not.toBe('defense')
+    expect(state(hit.records).attack!.defense ?? null).toBeNull()
   })
 
   it('takes the penalty off a ranged attack at the evader, beside the range, and keeps it on the attack', () => {

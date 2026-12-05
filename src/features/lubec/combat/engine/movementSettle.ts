@@ -3,7 +3,7 @@ import { lubecPlaceDetached, lubecTakeDetached, type LubecDetachedItem } from '.
 import { combatSheetOf } from './attackParty'
 import type { CombatLog } from './combatFeedback'
 import { requireGm, requireLiveContext } from './context'
-import { combatOrdered, RAN, withDeclareRequests } from './declare'
+import { combatOrdered, EVADED, RAN, withDeclareRequests } from './declare'
 import type { CombatEntropy } from './commandEntropy'
 import { evasionLog, rollEvasion } from './evasion'
 import type { CombatCommand, Combatant, CombatEvasion, CombatHandler, CombatPlan, CombatRecords, CombatState } from './types'
@@ -58,13 +58,14 @@ function settleOne(settling: Settling, combatant: Combatant, state: CombatState,
   return pickUp(settling, combatant, item, records, command)
 }
 
-/** A confirmed Leave goes Out as the stage closes, and a runner's empty declaration is recorded. */
+/** A confirmed Leave goes Out as the stage closes, and a runner's or an evader's empty declaration is recorded. */
 function closed(combatant: Combatant): Combatant {
   if (combatant.outReason !== null) return combatant
   // Movement completes only once everyone still in the fight has confirmed a choice.
   const { leave, choice } = combatant.movement!
   if (leave === 'confirmed') return { ...combatant, outReason: 'left' }
-  return choice === 'run' ? { ...combatant, declaration: RAN } : combatant
+  if (choice === 'run') return { ...combatant, declaration: RAN }
+  return choice === 'evade' ? { ...combatant, declaration: EVADED } : combatant
 }
 
 /** An evader keeps their Speed roll on their Movement for the rest of the round. */

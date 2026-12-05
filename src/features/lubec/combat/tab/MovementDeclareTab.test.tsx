@@ -437,7 +437,7 @@ describe('Evasive Movement', () => {
 
   it('offers Evasive with its cost, and sends it', async () => {
     show('player', 'wayne-uid', fightAfter(...rolled))
-    expect(radio(/^Evasive/).textContent).toBe('EvasiveUses your action: no attack this round. Roll Speed; a success makes ranged attacks at you harder.')
+    expect(radio(/^Evasive/).textContent).toBe('EvasiveUses your action: no attack and no Defense this round. Roll Speed; a success makes ranged attacks at you harder.')
     fireEvent.click(radio(/^Evasive/))
     fireEvent.click(button('Confirm movement'))
     await waitFor(() => expect(sentOf('move')[0].payload).toMatchObject({ choice: 'evade', pickup: null }))
@@ -461,11 +461,11 @@ describe('Evasive Movement', () => {
     expect((radio(/^Run/) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('shows the Speed roll in the turn order, and keeps the evader to Full Defense when they declare', () => {
+  it('shows the Speed roll in the turn order, and skips the evader\'s Declare: no attack and no Defense', () => {
     show('player', 'wayne-uid', fightAfter(...moved(evade), { type: 'settleMovement', dice: { evasion: 47 } }))
     expect(rail('Turn order').getByText(/Evasive −20/)).toBeTruthy()
-    expect(screen.getByText(/No attack this round: declare Full Defense against one person/)).toBeTruthy()
-    expect(button('Declare Full Defense')).toBeTruthy()
+    expect(rail('Declarations').getByText('Evasive')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Declare Full Defense' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Declare' })).toBeNull()
   })
 })

@@ -47,26 +47,24 @@ function aimedNotice(state: CombatState, declarer: Combatant): SlotNotice | null
   }
 }
 
-type NoticeInputs = { state: CombatState; declarer: Combatant; refusal: string | null; evading: boolean; down: boolean; reach: string | null; aimRefusal: string | null }
+type NoticeInputs = { state: CombatState; declarer: Combatant; refusal: string | null; down: boolean; reach: string | null; aimRefusal: string | null }
 
-/** Everything the Declare window has to say, most pressing first, for its one notice line. */
-const EVASIVE = 'No attack this round: declare Full Defense against one person.'
 const GROUNDED = 'Nobody they can attack from the ground: declare Full Defense against one person.'
 
-/** Why this declarer may only guard: they moved evasively, or failing that, they are on the ground. */
-function positionNotice(declarer: Combatant, evading: boolean, down: boolean): SlotNotice | null {
-  if (evading) return { key: 'evading', tone: 'cool', role: 'status', body: <><b>{declarer.name} moved evasively.</b> {EVASIVE}</>, words: `${declarer.name} moved evasively. ${EVASIVE}` }
+/** Why this declarer may only guard: they are on the ground with nobody in reach. */
+function positionNotice(declarer: Combatant, down: boolean): SlotNotice | null {
   if (down) return { key: 'down', tone: 'cool', role: 'status', body: <><b>{declarer.name} is on the ground.</b> {GROUNDED}</>, words: `${declarer.name} is on the ground. ${GROUNDED}` }
   return null
 }
 
 const REJECTED = 'The GM rejected your declaration. Choose again.'
 
-function declareNotices({ state, declarer, refusal, evading, down, reach, aimRefusal }: NoticeInputs): SlotNotice[] {
+/** Everything the Declare window has to say, most pressing first, for its one notice line. */
+function declareNotices({ state, declarer, refusal, down, reach, aimRefusal }: NoticeInputs): SlotNotice[] {
   const notices: (SlotNotice | null)[] = [
     refusal ? { key: 'refusal', tone: 'hot', role: 'alert', body: refusal, words: refusal } : null,
     declarer.declarationRejected ? { key: 'rejected', tone: 'hot', role: 'status', body: REJECTED, words: REJECTED } : null,
-    positionNotice(declarer, evading, down),
+    positionNotice(declarer, down),
     aimRefusal ? { key: 'aim-refused', tone: 'cool', role: 'status', body: aimRefusal, words: aimRefusal } : null,
     aimedNotice(state, declarer),
     reach ? { key: 'reach', tone: 'cool', role: 'status', body: reach, words: reach } : null,
@@ -184,14 +182,12 @@ function DeclareBody(body: BodyProps) {
   const { state, declarer, sheet } = body
   const context = { fightId: body.fightId, round: state.round }
   const [draft, setDraft] = useState<AttackDraft>(() => initialDraft(draftAttack(declarer), sheet, orderedOpponentKeys(state, declarer, attackableKeys(body, context))))
-  // Evasive Movement used this round's action: Full Defense is all that is left to declare.
-  const evading = declarer.movement?.choice === 'evade'
   const run = useCombatRun()
   const model = attackWindowModel({ state, attack: draftAttack(declarer), attacker: declarer, sheet, draft, fightId: body.fightId, roster: body.roster })
   // On the ground with nobody the posture rules let them attack: the same Full Defense only.
   const down = combatPosture(sheet, context) === 'prone' && model.targets.length === 0
   const [fullChosen, setFull] = useState(false)
-  const full = evading || down || fullChosen
+  const full = down || fullChosen
   const [against, setAgainst] = useState<string | null>(null)
   const parts = { body, draft, setDraft, model, run, onFull: setFull }
   const guarded = guardedKey(against, draft)
@@ -199,7 +195,7 @@ function DeclareBody(body: BodyProps) {
     <>
       <div className="declare-top">
         <div className="declaration-actor"><small>Declaring now</small><strong>{declarer.name}</strong></div>
-        <NoticeSlot notices={declareNotices({ state, declarer, refusal: run.refusal, evading, down, reach: full ? null : model.reach, aimRefusal: full ? null : model.refusal })} />
+        <NoticeSlot notices={declareNotices({ state, declarer, refusal: run.refusal, down, reach: full ? null : model.reach, aimRefusal: full ? null : model.refusal })} />
       </div>
       <DeclareChoices body={body} draft={draft} setDraft={setDraft} model={model} full={full} />
       {full ? <FullDefense {...parts} against={guarded} onAgainst={setAgainst} /> : <Split {...parts} />}

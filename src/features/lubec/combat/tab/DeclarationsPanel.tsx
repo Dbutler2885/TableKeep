@@ -5,10 +5,11 @@ import type { Combatant, CombatDeclaration, CombatState } from '../engine/types'
 import { combatantName, type CombatViewer } from './attackWords'
 import { declarationShort, declarationText, declaredAt, miniParts, slowestFirst, declaredUse, viewerKeys } from './declarationsModel'
 import { CombatPanel } from './CombatParts'
+import { settledEmpty } from '../engine/declare'
 
-/** A runner has no split to show. */
+/** A runner or an evader has no split to show. */
 export function DeclarationMini({ declaration }: { declaration: CombatDeclaration }) {
-  if (declaration.ran || declaration.lost) return null
+  if (settledEmpty(declaration) || declaration.lost) return null
   return <div className="mini">{miniParts(declaration).map((part, index) => <i key={index} className={part.kind} style={{ width: `${part.width}%` }} />)}</div>
 }
 
@@ -24,6 +25,7 @@ function lineWords(state: CombatState, declaration: CombatDeclaration): ReactNod
 export function DeclarationWords({ state, declaration }: { state: CombatState; declaration: CombatDeclaration }) {
   if (declaration.lost) return <>Action + Defense lost</>
   if (declaration.ran) return <><b>Ran</b>: no attack, no Defense</>
+  if (declaration.evaded) return <><b>Evasive</b>: no attack, no Defense</>
   if (declaration.full) return <><b>Full Defense</b>: no attack. {lineWords(state, declaration)}.</>
   const { frozen, aim } = declaration
   const lines = declaration.lines.length ? <>; {lineWords(state, declaration)}</> : null

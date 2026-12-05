@@ -20,7 +20,7 @@ const CHOICES: readonly (readonly [CombatMovementChoice, string, string])[] = [
   ['stay', 'Move or stay', ''],
   ['stand', 'Stand', 'Roll Speed: you stand either way. Failure also costs Action, Defense and Stress.'],
   ['run', 'Run', 'Costs your attack and your Defense this round.'],
-  ['evade', 'Evasive', 'Uses your action: no attack this round. Roll Speed; a success makes ranged attacks at you harder.'],
+  ['evade', 'Evasive', 'Uses your action: no attack and no Defense this round. Roll Speed; a success makes ranged attacks at you harder.'],
   ['pickup', 'Pick up', 'Uses your movement.'],
   ['leave', 'Leave the fight', 'You go Out once the GM confirms you can get away.'],
 ]

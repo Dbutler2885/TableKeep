@@ -30,7 +30,7 @@ export type CombatMovement = { choice: CombatMovementChoice; pickup: CombatPicku
 export type CombatDefenseLine = { against: string; amount: number }
 /**
  * What a combatant declared this round, frozen from the canonical sheet it was read from.
- * A runner's declaration is empty: no attack and no Defense. Full Defense has no attack and one line over the whole pool.
+ * A runner's or an evader's declaration is empty: no attack and no Defense. Full Defense has no attack and one line over the whole pool.
  */
 export type CombatDeclaration = {
   ran: boolean
@@ -48,6 +48,8 @@ export type CombatDeclaration = {
   repaired?: boolean
   /** A wound took this round's Action Stage: no attack and no Defense. */
   lost?: true
+  /** Evasive Movement spent this round's Action: no attack and no Defense, and nothing to declare. */
+  evaded?: true
   unconscious?: true
 }
 export type Combatant = CombatantSelection & {

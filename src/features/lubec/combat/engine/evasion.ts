@@ -43,7 +43,7 @@ export function evasionLog(combatant: Combatant, evasion: CombatEvasion, breakdo
     roll: {
       who: combatant.name, what: 'Evasive Movement · Speed', roll: pad(evasion.roll), target: `under ${evasion.speed}`,
       tone: evasion.success ? 'ok' : 'bad', result: evasion.success ? `Ranged attacks −${evasion.penalty}` : 'No penalty',
-      extra: 'Uses the action: no attack this round.', ...rollDiceOf(evasion), ...breakdown,
+      extra: 'Uses the action: no attack and no Defense this round.', ...rollDiceOf(evasion), ...breakdown,
     },
   }
 }

@@ -16,6 +16,12 @@ import type { CombatCommand, Combatant, CombatDeclaration, CombatFight, CombatHa
 /** Run's settled cost: the engine records an empty declaration, with no attack and no Defense. */
 export const RAN: CombatDeclaration = { ran: true, full: false, aim: null, frozen: null, total: 0, lines: [], sourceRevision: 0 }
 
+/** Evasive Movement's settled cost, the same empty declaration: the Action is spent, so the evader skips Declare. */
+export const EVADED: CombatDeclaration = { ...RAN, ran: false, evaded: true }
+
+/** An empty declaration Movement settled for someone: no attack, no Defense, nothing of it to show as a split. */
+export const settledEmpty = (declaration: CombatDeclaration): boolean => declaration.ran || declaration.evaded === true
+
 /** Everyone fastest first. Rounds begin only once initiative has set the order. */
 export const combatOrdered = (state: CombatState): Combatant[] => state.order!.map((key) => combatantOf(state, key))
 
@@ -89,7 +95,6 @@ function fullDefense(fight: CombatFight, declarer: Combatant, record: CombatShee
 
 /** An attack and at most one named Defense line, split from the same pool in tens and frozen now. */
 function attackDeclaration(fight: CombatFight, declarer: Combatant, record: CombatSheet, command: CombatCommand, records: CombatRecords): CombatDeclaration {
-  if (declarer.movement?.choice === 'evade') throw new Error(`${declarer.name} moved evasively, which uses the action: no attack this round. Declare Full Defense instead.`)
   const aim = readCombatAim(command.payload.aim)
   requireAimPeople(fight.state, declarer, aim)
   const context = { fightId: command.envelope.fightId, round: fight.state.round }

@@ -1,3 +1,4 @@
+import { settledEmpty } from '../engine/declare'
 import type { Combatant, CombatDeclaration, CombatFrozenAim, CombatState } from '../engine/types'
 import { combatantName, controlsAttacker, type CombatViewer } from './attackWords'
 
@@ -54,7 +55,7 @@ const andList = (names: readonly string[]): string =>
 
 /** "Dale Ricker and Roy Carver have declared. Wayne Gardner is next, then Dottie Haskell." for the GM's wait. */
 export function gmDeclareWords(state: CombatState, waiting: readonly Combatant[]): string {
-  const done = state.combatants.filter((entry) => entry.declaration && !entry.declaration.ran).map((entry) => entry.name)
+  const done = state.combatants.filter((entry) => entry.declaration && !settledEmpty(entry.declaration)).map((entry) => entry.name)
   const declared = done.length ? `${andList(done)} ${done.length > 1 ? 'have' : 'has'} declared.` : 'Nobody has declared yet.'
   const [now, ...rest] = waiting
   return `${declared} ${now.name} is next${rest.length ? `, then ${thenNames(rest)}` : ''}.`
@@ -73,6 +74,7 @@ const attackVerb = (frozen: CombatFrozenAim): string => (frozen.choice.ranged &&
 export function declarationShort(state: CombatState, declaration: CombatDeclaration): string {
   if (declaration.lost) return 'Action + Defense lost'
   if (declaration.ran) return 'Ran'
+  if (declaration.evaded) return 'Evasive'
   const against = declaration.lines.map((line) => combatantName(state, line.against)).join(', ')
   if (declaration.full) return `Full Defense vs ${against}`
   const defense = declaration.lines.map((line) => `DEF ${line.amount}`)
@@ -83,6 +85,7 @@ export function declarationShort(state: CombatState, declaration: CombatDeclarat
 export function declarationText(state: CombatState, declaration: CombatDeclaration): string {
   if (declaration.lost) return 'Action + Defense lost'
   if (declaration.ran) return 'Ran: no attack, no Defense'
+  if (declaration.evaded) return 'Evasive: no attack, no Defense'
   const lines = declaration.lines.map((line) => `Defense ${line.amount}${declaration.full ? ' Full' : ''} against ${combatantName(state, line.against)}`)
   if (declaration.full) return `Full Defense: no attack. ${lines.join('; ')}.`
   const { frozen, aim } = declaration

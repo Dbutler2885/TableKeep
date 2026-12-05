@@ -48,7 +48,7 @@ function splitAim(declaration: CombatDeclaration, defense: number): CombatDeclar
 }
 
 type Broken = { declaration: CombatDeclaration; pool: number }
-const repairable = (declaration: CombatDeclaration, round: number) => !declaration.ran && !declaration.stopped && round >= 1
+const repairable = (declaration: CombatDeclaration, round: number) => !declaration.ran && !declaration.evaded && !declaration.stopped && round >= 1
 
 /** The declaration of `combatant` when its frozen split no longer fits the pool, with the pool now; null while it fits. */
 function broken(fight: CombatFight, combatant: Combatant, record: CombatSheet | null, fightId: string): Broken | null {
