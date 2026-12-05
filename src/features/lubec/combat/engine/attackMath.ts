@@ -4,7 +4,7 @@ import { lubecAttackHandle } from '../../../ruleSets/lubec/gear/handPenalty'
 import { lubecFisticuffsHands, lubecHeld, type LubecHands } from '../../../ruleSets/lubec/gear/held'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
 import { lubecSkillBonus } from '../../../ruleSets/lubec/skills'
-import { LUBEC_FISTICUFFS_ID } from '../../fight/lubecFightRequest'
+import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
 import { lubecFightAttack } from '../../fight/lubecFightWeapons'
 import { combatHands } from './inputModifiers'
 
@@ -13,6 +13,8 @@ const ATTACK_SKILLS: Readonly<Record<LubecAttackChoice['skill'], readonly string
   fighting: ['Boxing', 'Scrapping'],
   shooting: ['Firearms'],
   throwing: ['Throwing Arm'],
+  // R3.3: one fitting owned skill, never stacked; the best listed one counts (Boxing is Expert, +15).
+  grappling: ['Boxing', 'Scrapping', 'Athletics'],
 }
 
 export type CombatAttackSkill = { name: string; bonus: number }
@@ -33,7 +35,7 @@ export const combatFightingTraining = (sheet: Pick<LubecCharacterSheet, 'skills'
 
 /** The hands an attack is made with: the weapon's own, or Fisticuffs' free hands. */
 function attackHands(sheet: LubecCharacterSheet, weaponItemId: string): LubecHands {
-  if (weaponItemId === LUBEC_FISTICUFFS_ID) return lubecFisticuffsHands(sheet.gear, combatHands(sheet, null)) ?? 'both'
+  if (weaponItemId === LUBEC_FISTICUFFS_ID || weaponItemId === LUBEC_MANEUVER_ID) return lubecFisticuffsHands(sheet.gear, combatHands(sheet, null)) ?? 'both'
   // Only a held weapon has a legal use, so it is always found here.
   return lubecHeld(sheet.gear).find((held) => held.itemId === weaponItemId)!.hands
 }

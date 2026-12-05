@@ -48,6 +48,9 @@ export type LubecFightHost = {
 /** Fisticuffs is not an item, so it has this id where a weapon's would be. */
 export const LUBEC_FISTICUFFS_ID = 'fisticuffs'
 
+/** Maneuvers (Disarm) are no item either: they stand where a weapon's id would, as Fisticuffs does. */
+export const LUBEC_MANEUVER_ID = 'maneuver'
+
 /** A combatant's name, portrait and token. */
 export type LubecCombatantFace = Pick<LubecNpcIdentity, 'portraitFocusX' | 'portraitFocusY' | 'tokenIcon'> & { name: string; portraitUrl: string | null; condition?: LubecCondition }
 

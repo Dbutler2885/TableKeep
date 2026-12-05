@@ -1,5 +1,8 @@
 import type { LubecItem, LubecWoundKind } from './gearRecord'
 
+/** A declared melee maneuver: an opposed Strength contest after the ordinary Handle roll and Defense, never a strike. */
+export type LubecManeuverId = 'disarm'
+
 export type LubecAttackChoice = {
   id: string
   name: string
@@ -8,11 +11,13 @@ export type LubecAttackChoice = {
   wound: string
   armor: LubecWoundKind
   str: boolean
-  skill: 'fighting' | 'shooting' | 'throwing'
+  skill: 'fighting' | 'shooting' | 'throwing' | 'grappling'
   melee?: boolean
   ranged?: boolean
   feet?: boolean
   firearm?: boolean
+  /** A maneuver lands no wound and rolls no hit location: its Impact is read by the maneuver itself. */
+  maneuver?: LubecManeuverId
   impact: number
 }
 
@@ -55,6 +60,13 @@ const meleeChoices = (item: LubecItem): LubecAttackChoice[] => [
 ]
 
 const MODE_CHOICES = { melee: meleeChoices, thrown: (item: LubecItem) => [thrownChoice(item)], firearm: (item: LubecItem) => [shootChoice(item)] }
+
+/** The maneuvers, in menu order. They take no weapon and no hand: Disarm works with both hands full. */
+export const LUBEC_MANEUVERS: Readonly<Record<LubecManeuverId, LubecAttackChoice>> = {
+  disarm: { id: 'disarm', name: 'Disarm', start: '', wound: '', armor: 'blunt', str: true, skill: 'grappling', melee: true, maneuver: 'disarm', impact: 0 },
+}
+
+export const lubecManeuverChoices = (): LubecAttackChoice[] => Object.values(LUBEC_MANEUVERS)
 
 /** Fisticuffs has Punch and Kick; weapons offer their checked uses and, when enabled, one fixed Throw. */
 export function lubecWeaponAttacks(item: LubecItem | null): LubecAttackChoice[] {

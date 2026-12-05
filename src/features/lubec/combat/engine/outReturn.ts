@@ -31,7 +31,9 @@ export function stopAttack(state: CombatState, key: string, entropy: CombatEntro
   const attack = openAttack(state)
   if (!attack) return state
   if (attack.attackerKey === key) return closeAttack(state, attack, 'interrupted')
-  return attack.aim?.targetKey === key ? defenderGone(state, attack, entropy) : state
+  if (attack.aim?.targetKey !== key) return state
+  // Out before a maneuver's result commits interrupts it: nothing moves, and the rolls made stay on record (R1.3).
+  return attack.frozen?.choice.maneuver ? closeAttack(state, attack, 'interrupted') : defenderGone(state, attack, entropy)
 }
 
 const openAttack = (state: CombatState): CombatAttack | null => (state.attack && !state.attack.closed ? state.attack : null)

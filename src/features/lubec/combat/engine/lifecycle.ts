@@ -3,7 +3,7 @@ import { assertLubecItemOwnership } from '../../../ruleSets/lubec/gear/itemIdent
 import { combatEntropy } from './commandEntropy'
 import { requireGm, requireLiveContext } from './context'
 import { placeCombatFloor } from './floor'
-import { combatantKey, combatSetupIssues, publicCombatant } from './inputs'
+import { combatantKey, combatHeldItems, combatSetupIssues, publicCombatant } from './inputs'
 import { combatSummaryHandlers } from './summaries'
 import { settleCombatAttack } from './settlement'
 import { combatDeclareHandlers } from './declare'
@@ -16,6 +16,7 @@ import { combatOutHandlers } from './outReturn'
 import { combatResultsHandlers, withRoundFlow } from './roundAttacks'
 import { combatSplitRepairHandlers } from './splitRepair'
 import { combatFloorDropHandlers } from './floorDrop'
+import { combatManeuverHandlers } from './maneuvers'
 import type { CombatWound } from '../woundTypes'
 import type { Combatant, CombatCommand, CombatHandler, CombatPlan, CombatRecords, CombatState, StartPayload } from './types'
 
@@ -104,10 +105,18 @@ const interrupt: CombatHandler = (command, records, authority) => {
   return { fight: { ...fight, state: settleCombatAttack(fight.state) }, items: [], logs: [{ event: 'Attack interrupted: attacker Out.', actor: attacker.key }] }
 }
 
-export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers, ...combatFloorDropHandlers }
+export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers, ...combatFloorDropHandlers, ...combatManeuverHandlers }
+
+/** A command that changes what someone holds publishes their hands with it, so a Disarm never names what has gone. */
+function withHeldPublished(plan: CombatPlan): CombatPlan {
+  if (!plan.sheets?.length) return plan
+  const held = new Map(plan.sheets.map((entry) => [combatantKey(entry.selection), combatHeldItems(entry.gear)]))
+  const combatants = plan.fight.state.combatants.map((entry) => (held.has(entry.key) ? { ...entry, held: held.get(entry.key)! } : entry))
+  return { ...plan, fight: { ...plan.fight, state: { ...plan.fight.state, combatants } } }
+}
 
 export function planCombatCommand(command: CombatCommand, records: CombatRecords, authority: Parameters<CombatHandler>[2], handlers = combatLifecycleHandlers, entropy = combatEntropy(command)): CombatPlan {
   const handler = handlers[command.payload.type]
   if (!handler) throw new Error('Unknown combat command.')
-  return withRoundFlow(handler(command, records, authority, entropy), entropy)
+  return withRoundFlow(withHeldPublished(handler(command, records, authority, entropy)), entropy)
 }

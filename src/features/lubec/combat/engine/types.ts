@@ -51,6 +51,8 @@ export type CombatDeclaration = {
   /** Evasive Movement spent this round's Action: no attack and no Defense, and nothing to declare. */
   evaded?: true
   unconscious?: true
+  /** An NPC's maneuver numbers are the GM's: the shared copy names the secret that holds them. */
+  secret?: string
 }
 export type Combatant = CombatantSelection & {
   /** Public eligibility projection of the sheet's active unconscious cards. */
@@ -59,6 +61,8 @@ export type Combatant = CombatantSelection & {
   condition?: LubecCondition
   /** On the ground (knocked down), published from the sheet's down card; absent when standing. */
   prone?: true
+  /** What is in their hands, as anyone at the table can see it: what a Disarm can name. */
+  held?: CombatHeldItem[]
   key: string
   ownerUserId: string
   name: string
@@ -79,12 +83,16 @@ export type Combatant = CombatantSelection & {
   /** The GM returned this choice; the same combatant must choose again. */
   declarationRejected?: boolean
 }
+/** One thing in a combatant's hands, published for the table: a stack keeps its quantity. */
+export type CombatHeldItem = { itemId: string; name: string; qty: number; hands: 'left' | 'right' | 'both' }
 /** What the attacker picked: target, weapon and use, and at most one named Defense line from the same Handle pool. */
 export type CombatAim = {
   targetKey: string
   weaponItemId: string
   attackId: string
   defense: { against: string; amount: number } | null
+  /** Disarm names one held weapon or stack of the target's, by item id. */
+  targetItemId?: string
 }
 /** The numbers frozen when the aim was accepted, with the sheet revision they were read from. */
 export type CombatFrozenAim = {
@@ -96,21 +104,38 @@ export type CombatFrozenAim = {
   total: number
   attack: number
   sourceRevision: number
+  secret?: string
 }
 export type CombatAttackRange = { band: LubecRangeBand; modifier: number }
 /** Under a card-set mode, both dice and why; absent on a single die. */
 export type CombatRollDice = { dice?: number[]; mode?: 'advantage' | 'disadvantage'; because?: string | null }
-export type CombatAttackRoll = { roll: number; attackNumber: number; hit: boolean; critical: boolean; quality: number | null } & CombatRollDice
+export type CombatAttackRoll = { roll: number; attackNumber: number; hit: boolean; critical: boolean; quality: number | null; secret?: string } & CombatRollDice
 /** The defender's grant-local split and its roll: what it kept, rolled under, and took off the quality. */
-export type CombatDefenseRoll = { amount: number; full: boolean; value: number; roll: number; success: boolean; removes: number } & CombatRollDice
+export type CombatDefenseRoll = { amount: number; full: boolean; value: number; roll: number; success: boolean; removes: number; secret?: string } & CombatRollDice
 export type CombatCatchRoll = { chance: number; roll: number; success: boolean }
 /** Where the hit landed (d100 on the start table, d10 for a paired part's side) and where the attacker moved it. */
 export type CombatLanding = { table: string; startRoll: number; sideRoll: number | null; start: string; part: string | null; moved: number }
 export type CombatStrengthRoll = { roll: number; strength: number; success: boolean; bonus: number } & CombatRollDice
 /** Impact built from its parts; the table it is read on and what happens next. */
 export type CombatImpact = { quality: number; base: number; strength: number | null; moved: number; armor: number; total: number; table: string }
+/** One side's Strength roll in a maneuver's contest (Way A): at or under Strength, a success adds its tens digit. */
+export type CombatContestSide = { roll: number; strength: number; success: boolean; contribution: number; secret?: string } & CombatRollDice
+/**
+ * A maneuver past its Handle roll and Defense: the attacker's Strength, then the target's, then what it did.
+ * `impact` is Quality left + attacker's contribution - target's; `result` the table's words for the outcome.
+ */
+export type CombatManeuver = {
+  attacker?: CombatContestSide | null
+  target?: CombatContestSide | null
+  /** The target could not roll (unconscious, Comatose or Dead): they add nothing. */
+  targetIdle?: true
+  impact?: number | null
+  result?: string | null
+  /** What a Disarm knocked loose, exactly as it went to the Floor. */
+  moved?: { itemId: string; name: string; qty: number } | null
+}
 /** How a closed or waiting attack ended, for the outcome banner. */
-export type CombatAttackOutcome = 'miss' | 'dodged' | 'caught' | 'dropped' | 'no-wound' | 'manual' | 'pending-wound' | 'wounded' | 'row-caught' | 'passed' | 'picked-up' | 'interrupted'
+export type CombatAttackOutcome = 'miss' | 'dodged' | 'caught' | 'dropped' | 'no-wound' | 'manual' | 'pending-wound' | 'wounded' | 'row-caught' | 'passed' | 'picked-up' | 'interrupted' | 'stopped' | 'succeeded' | 'failed'
 /** The wound table row a hit reached, and the Check or Save it asks the target for. */
 export type CombatWoundRow = {
   group: string
@@ -186,6 +211,8 @@ export type CombatAttack = {
   continued?: boolean
   /** The target's Evasive Movement, when it took a penalty off this ranged attack. */
   evasion?: CombatEvasion | null
+  /** A maneuver's Strength contest and result, once its Handle roll got through Defense. */
+  maneuver?: CombatManeuver | null
   /** A declared split that no longer fits its pool, held until its owner chooses a new Defense. */
   splitRepair?: { combatantKey: string; pool: number; was: number; against: string; attackSpent: boolean } | null
 }
@@ -266,6 +293,11 @@ export type CombatRecords = {
   sheets: CombatSheet[]
   items: Map<string, LubecGmItem>
 }
+/**
+ * The GM's half of the fight's state: each NPC maneuver number the shared state leaves out, by the
+ * secret id the shared copy names. Only the GM reads or writes it, so a player's reads never reach it.
+ */
+export type CombatSecrets = { entries: Record<string, unknown> }
 export type CombatAuthority = { userId: string; isGm: boolean }
 export type CombatOutcome =
   | { ok: true; fightId: string; generatedIds: string[]; rolls: { purpose: string; ordinal: number; value: number }[] }

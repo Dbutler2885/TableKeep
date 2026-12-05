@@ -71,7 +71,8 @@ function defenseLog(defender: Combatant, attack: CombatAttack, defense: CombatDe
 
 /** After Defense: a stopped catchable throw waits on the catch, any other stop is a dodge, and an unstopped hit lands. */
 function afterDefense(state: CombatState, attack: CombatAttack, record: CombatSheet, net: number, entropy: CombatEntropy): CombatState {
-  if (!attack.defense?.success || net > 0) return toLocation(state, attack, net, entropy)
+  // A maneuver has nothing to catch: its stop is decided before Strength (R3.1).
+  if (attack.frozen!.choice.maneuver || !attack.defense?.success || net > 0) return toLocation(state, attack, net, entropy)
   const chance = catchChance(attack, record, net)
   if (chance <= 0) return closeAttack(state, attack, 'dodged')
   const item = caughtItem(attack)!

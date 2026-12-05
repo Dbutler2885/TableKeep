@@ -8,6 +8,7 @@ import { requireChooseAgain } from './chooseAgain'
 import { isRoundAttack } from './roundAttacks'
 import type { CombatAim, CombatAttack, CombatCommand, Combatant, CombatFight, CombatFrozenAim, CombatHandler, CombatPlan, CombatSheet, CombatState } from './types'
 import { combatMayKick, requirePostureAllows } from './posture'
+import { requireAimItem } from './maneuvers'
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 
@@ -22,9 +23,11 @@ function readDefense(raw: unknown): CombatAim['defense'] {
 
 /** The aim a command carries, in its stored shape. */
 export function readCombatAim(raw: unknown): CombatAim {
-  const { targetKey, weaponItemId, attackId, defense } = (raw ?? {}) as Record<string, unknown>
+  const { targetKey, weaponItemId, attackId, defense, targetItemId } = (raw ?? {}) as Record<string, unknown>
   if (![targetKey, weaponItemId, attackId].every(isText)) throw new Error('Pick a target, a weapon and an attack.')
-  return { targetKey: targetKey as string, weaponItemId: weaponItemId as string, attackId: attackId as string, defense: readDefense(defense) }
+  if (targetItemId !== undefined && !isText(targetItemId)) throw new Error('Choose what to knock out of their hands.')
+  const named = isText(targetItemId) ? { targetItemId } : {}
+  return { targetKey: targetKey as string, weaponItemId: weaponItemId as string, attackId: attackId as string, defense: readDefense(defense), ...named }
 }
 
 /** The pending requests while an attack is aimed: the attacker's Roll, and the GM's range for a ranged use. */
@@ -61,7 +64,7 @@ export function freeze(record: CombatSheet, aim: CombatAim, reading: CombatAttac
 }
 
 const sameUse = (before: CombatAim | null | undefined, after: CombatAim) =>
-  before?.targetKey === after.targetKey && before.weaponItemId === after.weaponItemId && before.attackId === after.attackId
+  before?.targetKey === after.targetKey && before.weaponItemId === after.weaponItemId && before.attackId === after.attackId && before.targetItemId === after.targetItemId
 
 export function readingFor(record: CombatSheet, aim: CombatAim, fight: CombatFight, fightId: string, mayKick: boolean): CombatAttackReading {
   const modifiers = combatInputModifiers(record.sheet, { fightId, round: fight.state.round })
@@ -73,6 +76,7 @@ export function readingFor(record: CombatSheet, aim: CombatAim, fight: CombatFig
 export function requireAimPeople(state: CombatState, attacker: Combatant, aim: CombatAim) {
   requireOpponent(state, attacker, aim.targetKey)
   if (aim.defense) requireOpponent(state, attacker, aim.defense.against)
+  requireAimItem(state, aim)
 }
 
 /** The aim a command asks for. A round's Defense line was declared and stands, so only its target is checked now. */
@@ -83,6 +87,7 @@ function requestedAim(state: CombatState, attack: CombatAttack, attacker: Combat
     return next
   }
   requireOpponent(state, attacker, next.targetKey)
+  requireAimItem(state, next)
   return { ...next, defense: attack.aim!.defense }
 }
 

@@ -7,6 +7,7 @@ import { requireLiveContext } from './context'
 import { isRoundAttack } from './roundAttacks'
 import { combatHands, type CombatInputRound } from './inputModifiers'
 import { combatantPosture, postureRefusal } from './posture'
+import { disarmItemGone } from './maneuvers'
 import type { CombatAim, CombatAttack, CombatCommand, CombatFight, CombatHandler, CombatPlan, CombatRecords, CombatSheet, CombatState } from './types'
 
 /** The weapon and its use are still in a usable hand. Whether this attacker may kick was settled when the attack was aimed. */
@@ -28,12 +29,12 @@ export function declaredPostureRefusal(state: CombatState, attack: CombatAttack,
 /** What has gone since Declare: the target Out, the weapon out of hand or out of use, or the position the attack needed. */
 export const goneSinceDeclare = (state: CombatState, attack: CombatAttack, record: CombatSheet, context: CombatInputRound | null = null) => ({
   target: combatantOf(state, attack.aim!.targetKey).outReason !== null,
-  weapon: !weaponInHand(record, attack.aim!),
+  weapon: !weaponInHand(record, attack.aim!) || disarmItemGone(state, attack.aim!),
   position: declaredPostureRefusal(state, attack, { sheets: [record] }, context),
 })
 
 const changedWeapon = (before: CombatAim, after: CombatAim): boolean =>
-  before.weaponItemId !== after.weaponItemId || before.attackId !== after.attackId
+  before.weaponItemId !== after.weaponItemId || before.attackId !== after.attackId || before.targetItemId !== after.targetItemId
 
 /**
  * Before the Roll a round's attacker chooses again only what has gone; the declared split stays.

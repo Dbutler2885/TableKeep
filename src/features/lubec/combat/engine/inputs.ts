@@ -5,7 +5,9 @@ import { readWoundLifetime } from '../../../ruleSets/lubec/woundLifetime'
 import { lubecHoles } from '../../../ruleSets/lubec/holes'
 import { lubecSheetModifiers } from '../../../ruleSets/lubec/modifiers'
 import { lubecNpcFightSummary } from '../../fight/lubecNpcFightSummary'
-import type { Combatant, CombatantSelection, CombatSheet } from './types'
+import { lubecHeld } from '../../../ruleSets/lubec/gear/held'
+import type { LubecGear } from '../../../ruleSets/lubec/gear/gearRecord'
+import type { Combatant, CombatantSelection, CombatHeldItem, CombatSheet } from './types'
 import { LUBEC_CONDITION_NAMES } from '../../../ruleSets/lubec/condition'
 
 export const combatantKey = (selection: CombatantSelection) => `${selection.kind}:${selection.sheetId}`
@@ -29,7 +31,11 @@ export function combatSetupIssues(selections: CombatantSelection[], sheets: Comb
   })
 }
 
-export type CombatPublicSummary = Pick<Combatant, 'name' | 'portraitPath' | 'armor' | 'unconscious' | 'condition' | 'prone'> & { speed: number | null }
+export type CombatPublicSummary = Pick<Combatant, 'name' | 'portraitPath' | 'armor' | 'unconscious' | 'condition' | 'prone' | 'held'> & { speed: number | null }
+
+/** What is in someone's hands, as the table sees it: each thing once, with its whole stack. */
+export const combatHeldItems = (gear: LubecGear): CombatHeldItem[] =>
+  lubecHeld(gear).map((held) => ({ itemId: held.itemId, name: held.name, qty: gear.items.find((item) => item.id === held.itemId)?.qty ?? 1, hands: held.hands }))
 
 /** Knocked down: an active down card, which a successful Stand or the fight's end removes. Everyone can see it. */
 const onTheGround = (record: CombatSheet): boolean =>
@@ -43,6 +49,7 @@ export const combatPublicSummary = (record: CombatSheet): CombatPublicSummary =>
   name: record.name, portraitPath: record.portraitPath,
   speed: lubecCurrentValue(record.sheet, 'Speed', lubecSheetModifiers(record.sheet)),
   armor: lubecNpcFightSummary(record.sheet).armor,
+  held: combatHeldItems(record.sheet.gear),
 })
 
 /** Only explicit public fields cross the private-sheet boundary. */
