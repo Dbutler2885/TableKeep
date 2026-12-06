@@ -9,7 +9,7 @@ import type { CombatEntropy } from './commandEntropy'
 import { requireLiveContext } from './context'
 import { requireDue } from './declare'
 import { valueBreakdownOf } from './rollBreakdown'
-import type { CombatChokeSave, CombatHandler, CombatState } from './types'
+import type { CombatChokeSave, CombatHandler, CombatPair, CombatState } from './types'
 import { checkLog } from './woundCheck'
 import { chokeSource, landedChoke, withCards } from './chokeWounds'
 import { lubecRollAmounts } from './woundLanding'
@@ -24,17 +24,22 @@ const nameIn = (state: CombatState, key: string) => state.combatants.find((entry
 
 /** At a round's end: every choke whose GC3 landed last round, still on, triggers GC4 once. */
 export function withChokesEscalated(state: CombatState, entropy: CombatEntropy): { state: CombatState; logs: CombatLog[] } {
-  const due = (state.pairs ?? []).filter((pair) => pair.choke?.landed === state.round - 1 && pair.choke.escalated === undefined)
+  const due = (state.pairs ?? []).filter((pair) => escalatesNow(pair, state.round))
   if (!due.length) return { state, logs: [] }
   const saves: CombatChokeSave[] = due.map((pair, index) => ({ id: entropy.id('choke-save', index), heldKey: pair.heldKey, holderKey: pair.holderKey, round: state.round }))
   const ids = new Set(due.map((pair) => pair.id))
-  const pairs = state.pairs!.map((pair) => (ids.has(pair.id) ? { ...pair, choke: { ...pair.choke!, escalated: state.round } } : pair))
+  const pairs = state.pairs!.map((pair) => (ids.has(pair.id) ? markEscalated(pair, state.round) : pair))
   const logs = due.map((pair) => ({
     event: `${nameIn(state, pair.heldKey)} is still choked by ${nameIn(state, pair.holderKey)}, past out: ${LUBEC_CHOKE_GC4.name}. A Body Save decides whether a Death Save countdown starts.`,
     actor: pair.holderKey,
   }))
   return { state: { ...state, pairs, chokeSaves: [...(state.chokeSaves ?? []), ...saves] }, logs }
 }
+
+/** A choke that landed GC3 last round and has not yet gone past out. */
+const escalatesNow = (pair: CombatPair, round: number): boolean => pair.choke?.landed === round - 1 && pair.choke.escalated === undefined
+
+const markEscalated = (pair: CombatPair, round: number): CombatPair => ({ ...pair, choke: { ...pair.choke!, escalated: round } })
 
 /** Whether a triggered GC4 Body Save still waits: the round it waits in cannot end. */
 export const chokeSavesWaiting = (state: CombatState): boolean => (state.chokeSaves ?? []).length > 0

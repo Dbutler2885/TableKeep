@@ -85,14 +85,9 @@ function LeaveAsk({ combatant, run, onAnswer }: LeaveProps) {
 
 type RowsProps = { roster: MovementProps['roster']; state: CombatState; choices: Record<string, string>; onChoose: (key: string, value: string) => void; onActFor: (key: string) => void }
 
-function MovementRows({ roster, state, choices, onChoose, onActFor }: RowsProps) {
-  const row = (combatant: Combatant) => {
-    if (combatant.outReason !== null) return <OutRow key={combatant.key} combatant={combatant} />
-    if (combatant.kind === 'character') return <PlayerRow key={combatant.key} combatant={combatant} onActFor={onActFor} />
-    const sheet = movementSheetOf(combatant, roster)
-    const options = npcOptions(state, combatant.key, combatant.grounded === true || Boolean(sheet && downCards(sheet, null).length), sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT)
-    return <NpcRow key={combatant.key} combatant={combatant} options={options} value={choices[combatant.key] ?? 'stay'} onChoose={(value) => onChoose(combatant.key, value)} />
-  }
+function MovementRows(props: RowsProps) {
+  const { state } = props
+  const row = (combatant: Combatant) => <MovementRow key={combatant.key} {...props} combatant={combatant} />
   const npcs = state.combatants.filter((entry) => entry.kind === 'npc')
   const players = state.combatants.filter((entry) => entry.kind !== 'npc')
   return (
@@ -102,6 +97,18 @@ function MovementRows({ roster, state, choices, onChoose, onActFor }: RowsProps)
     </div>
   )
 }
+
+function MovementRow({ roster, state, choices, onChoose, onActFor, combatant }: RowsProps & { combatant: Combatant }) {
+  if (combatant.outReason !== null) return <OutRow combatant={combatant} />
+  if (combatant.kind === 'character') return <PlayerRow combatant={combatant} onActFor={onActFor} />
+  const sheet = movementSheetOf(combatant, roster)
+  const options = npcOptions(state, combatant.key, npcDown(combatant, sheet), sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT)
+  return <NpcRow combatant={combatant} options={options} value={choices[combatant.key] ?? 'stay'} onChoose={(value) => onChoose(combatant.key, value)} />
+}
+
+/** An NPC is down when the fight grounded them or their sheet carries a Down card. */
+const npcDown = (combatant: Combatant, sheet: ReturnType<typeof movementSheetOf>): boolean =>
+  combatant.grounded === true || Boolean(sheet && downCards(sheet, null).length)
 
 const choosingNpcs = (state: CombatState): Combatant[] => state.combatants.filter((entry) => entry.kind === 'npc' && entry.outReason === null && !entry.movement)
 

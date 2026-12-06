@@ -92,6 +92,13 @@ export function attackBadge(state: CombatState, targetKey: string, mine: string)
 const attackVerb = (frozen: CombatFrozenAim): string => (frozen.choice.ranged && !frozen.choice.firearm ? 'Throws at you' : 'Attacks you')
 
 /** "→ Roy Carver · ATK 36 · DEF 20", a declaration as one line of the rail; the whole sentence is the line's title. */
+/** The rail's short words for a declaration with no attack and no Defense. */
+function noAttackShort(declaration: CombatDeclaration): string | null {
+  if (declaration.lost) return 'Action + Defense lost'
+  if (declaration.ran) return 'Ran'
+  return declaration.evaded ? 'Evasive' : null
+}
+
 /** A declaration with no attack and no Defense: lost to a wound, or spent on a Run or Evasive Movement. */
 function noAttackWords(declaration: CombatDeclaration): string | null {
   if (declaration.lost) return 'Action + Defense lost'
@@ -104,9 +111,8 @@ const defenseLines = (state: CombatState, declaration: CombatDeclaration): strin
   declaration.lines.map((line) => `Defense ${line.amount}${declaration.full ? ' Full' : ''} against ${combatantName(state, line.against)}`)
 
 export function declarationShort(state: CombatState, declaration: CombatDeclaration): string {
-  if (declaration.lost) return 'Action + Defense lost'
-  if (declaration.ran) return 'Ran'
-  if (declaration.evaded) return 'Evasive'
+  const none = noAttackShort(declaration)
+  if (none) return none
   const against = declaration.lines.map((line) => combatantName(state, line.against)).join(', ')
   if (declaration.full) return `Full Defense vs ${against}`
   const defense = declaration.lines.map((line) => `DEF ${line.amount}`)
