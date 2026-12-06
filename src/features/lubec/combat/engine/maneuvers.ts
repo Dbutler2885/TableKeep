@@ -17,7 +17,7 @@ import { requireDue } from './declare'
 import { combatIncapacity, combatSkipsStages } from './inputs'
 import { combatInputModifiers } from './inputModifiers'
 import { rollDiceOf, valueBreakdownOf } from './rollBreakdown'
-import { settleBreakFree, settleClinch, settleTighten } from './holds'
+import { settleBreakFree, settleNewHold, settleTighten } from './holds'
 import { holdStrengthSources, resistSources } from './pairs'
 import { settleTripThrow } from './takedowns'
 import type { CombatAim, CombatAttack, CombatCommand, Combatant, CombatContestSide, CombatFight, CombatHandler, CombatManeuver, CombatPlan, CombatSheet, CombatState } from './types'
@@ -131,7 +131,7 @@ export function attackerContest(fight: CombatFight, attack: CombatAttack, record
   const rolledLog = contestLog(attacker, 'attacker', rolled, breakdown)
   if (attack.frozen!.choice.maneuver === 'breakFree') {
     const impact = attack.net! + rolled.contribution
-    const settled = settleBreakFree(fight.state, { ...attack, maneuver, repair: null }, impact)
+    const settled = settleBreakFree(fight.state, { ...attack, maneuver, repair: null }, impact, entropy)
     const impactLog: CombatLog = { event: `Impact ${impact} = Quality ${attack.net} + ${rolled.contribution} Strength.`, actor: attacker.key }
     return { fight: { ...fight, state: settled.state }, items: [], logs: [rolledLog, impactLog, ...holdLog(settled.state), ...settled.logs] }
   }
@@ -146,7 +146,7 @@ function holdLog(state: CombatState): CombatLog[] {
   return closed && result ? [{ event: result, actor: closed.attackerKey }] : []
 }
 
-/** What the contest's Impact does, by maneuver: a Disarm moves gear, a takedown reads the Slam table, a Clinch or Tighten changes a hold. */
+/** What the contest's Impact does, by maneuver: a Disarm moves gear, a takedown reads the Slam table, a Clinch, Pin / Mount or Tighten changes a hold. */
 function settleContest(fight: CombatFight, attack: CombatAttack, record: CombatSheet, impact: number, entropy: CombatEntropy): Settled {
   const { state } = fight
   const kind = attack.frozen!.choice.maneuver
@@ -155,7 +155,7 @@ function settleContest(fight: CombatFight, attack: CombatAttack, record: CombatS
     const thrown = settleTripThrow(fight, attack, impact, entropy)
     return { state: thrown.fight.state, logs: thrown.logs, sheets: [] }
   }
-  const settled = kind === 'clinch' ? settleClinch(state, attack, impact) : settleTighten(state, attack, impact)
+  const settled = kind === 'clinch' || kind === 'pinMount' ? settleNewHold(state, attack, impact) : settleTighten(state, attack, impact)
   return { state: settled.state, logs: [...holdLog(settled.state), ...settled.logs], sheets: [] }
 }
 

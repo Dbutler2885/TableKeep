@@ -6,7 +6,7 @@ import type { LubecGear } from '../../../ruleSets/lubec/gear/gearRecord'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
 import { readCombatAim, repairPlan, requireHoldAllows } from './attackAim'
 import { releaseState } from './holds'
-import { combatFighterHands, freeHands, holdAttackSources, outsidePair, outsiderLineRefusal, shieldsHolder } from './pairs'
+import { combatFighterHands, freeHands, holdAttackSources, outsidePair, outsiderLineRefusal, shieldsHolder, STARTS_HOLD } from './pairs'
 import { combatAttackResult, type CombatAttackResult } from './attackMath'
 import { attackAt, attackRepair, combatantOf, combatOpponent, combatSheetOf, requireOpponent } from './attackParty'
 import type { CombatLog, CombatRollBreakdown } from './combatFeedback'
@@ -44,7 +44,7 @@ function spend(gear: LubecGear, weaponItemId: string, choice: LubecAttackChoice,
 
 function requireStillLegal(state: CombatState, record: CombatSheet, attack: CombatAttack, context: { fightId: string; round: number }) {
   if (!weaponInHand(record, attack.aim!, context)) throw new Error('That weapon is no longer in hand. Choose again.')
-  if (attack.frozen!.choice.maneuver === 'clinch') requireHoldAllows(state, combatantOf(state, attack.attackerKey), attack.aim!, attack.frozen!.choice, record, context)
+  if (STARTS_HOLD.has(attack.frozen!.choice.maneuver ?? '')) requireHoldAllows(state, combatantOf(state, attack.attackerKey), attack.aim!, attack.frozen!.choice, record, context)
   const position = declaredPostureRefusal(state, attack, { sheets: [record] }, context)
   if (position) throw new Error(`${position} Choose again.`)
 }

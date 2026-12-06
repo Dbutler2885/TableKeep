@@ -111,6 +111,7 @@ const MANEUVER_WORDS: Readonly<Record<string, string>> = {
   disarm: 'Knock it loose',
   clinch: 'Grab and hold',
   tripThrow: 'Put them down',
+  pinMount: 'Pin them on the ground',
   tighten: 'Squeeze harder',
   release: 'Let go, no roll',
   breakFree: 'Get out of the hold',

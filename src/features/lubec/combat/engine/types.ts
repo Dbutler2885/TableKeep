@@ -61,6 +61,11 @@ export type Combatant = CombatantSelection & {
   condition?: LubecCondition
   /** On the ground (knocked down), published from the sheet's down card; absent when standing. */
   prone?: true
+  /**
+   * On the ground by a hold rather than a card: Top, who went down with Bottom (R4.1, R4.4). Stand and the fight's end
+   * clear it; the pair ending does not.
+   */
+  grounded?: true
   /** What is in their hands, as anyone at the table can see it: what a Disarm can name. */
   held?: CombatHeldItem[]
   /** Hands an injury has taken out of use, published so a hold on that hand ends as the wound lands (R5.2). */
@@ -106,7 +111,13 @@ export type CombatPair = {
   holderHands: CombatHand[]
   /** The held fighter's arms the hold pins: unusable, with anything in them kept in hand. */
   pinned: CombatHand[]
+  /**
+   * A Ground choke's countdown (the spec's choke countdown): rolled d4 when the choke started in `started`, due at the
+   * end of round `due` while the same choke is kept on. Absent when no choke is on. `landed` is the round GC3 landed in.
+   */
+  choke?: CombatChoke | null
 }
+export type CombatChoke = { started: number; due: number; roll: number; landed?: number }
 /** One thing in a combatant's hands, published for the table: a stack keeps its quantity. */
 export type CombatHeldItem = { itemId: string; name: string; qty: number; hands: 'left' | 'right' | 'both' }
 /** What the attacker picked: target, weapon and use, and at most one named Defense line from the same Handle pool. */
@@ -158,16 +169,22 @@ export type CombatManeuver = {
   /** What a Disarm knocked loose, exactly as it went to the Floor. */
   moved?: { itemId: string; name: string; qty: number } | null
   /** A hold maneuver's Hold Level before and after it, and the row it now reads; `before` is absent for a new hold. */
-  hold?: { before?: number; level: number; row: string | null } | null
+  /** The hold before and after; `kind` says which kind of hold an ending was, since the pair itself is gone. */
+  hold?: { before?: number; level: number; row: string | null; kind?: CombatPairKind } | null
   /** The new or changed hold waits on its holder's grip choice: the rolled level it offers rows up to. */
-  grip?: { level: number; holderKey: string; mode: CombatGripMode } | null
+  grip?: { level: number; holderKey: string; mode: CombatGripMode; kind?: CombatPairKind } | null
+  /** A Ground Break Free that went below 0: Bottom chooses Escape or Reverse at this level before the next turn (R4.5). */
+  overshoot?: { level: number; reverse: boolean } | null
   /** A takedown's Slam: the raw Impact, the Blunt armor it lost at one zone, and the row the adjusted number read (R4.3). */
   slam?: CombatSlam | null
 }
 /** A takedown's armor step and Slam row; `side` is S4's d10 for the landing hand, odd left and even right. */
 export type CombatSlam = { impact: number; zone: 'head' | 'torso'; armor: number; adjusted: number; row: string; side: number | null }
-/** What a grip choice settles: a new hold, a Tighten that changed rows, or a hold a Break Free stepped down into a new C2. */
-export type CombatGripMode = 'new' | 'tighten' | 'step'
+/**
+ * What a grip choice settles: a new hold, a Tighten that changed rows, a hold a Break Free stepped down into a row that
+ * asks something of its holder, or a Reversal from under a Ground hold, where the escaping fighter becomes Top.
+ */
+export type CombatGripMode = 'new' | 'tighten' | 'step' | 'reverse'
 /** How a closed or waiting attack ended, for the outcome banner. */
 export type CombatAttackOutcome = 'miss' | 'dodged' | 'caught' | 'dropped' | 'no-wound' | 'manual' | 'pending-wound' | 'wounded' | 'row-caught' | 'passed' | 'picked-up' | 'interrupted' | 'stopped' | 'succeeded' | 'failed' | 'released'
 /** The wound table row a hit reached, and the Check or Save it asks the target for. */
@@ -243,6 +260,8 @@ export type CombatAttack = {
   woundId?: string | null
   /** A round attack's Results stay on screen until the GM moves the fight on. */
   continued?: boolean
+  /** Top switched the G5 choke on or off at the start of this Action: once a turn (the choke countdown). */
+  chokeSwitched?: true
   /** The target's Evasive Movement, when it took a penalty off this ranged attack. */
   evasion?: CombatEvasion | null
   /** A maneuver's Strength contest and result, once its Handle roll got through Defense. */

@@ -187,7 +187,7 @@ function guardedKey(picked: string | null, draft: AttackDraft, defendable: reado
 /** The opponents the declarer can attack from their posture, so the window starts on one of them; else every opponent, for Full Defense. */
 function attackableKeys({ state, declarer, sheet, roster }: BodyProps, context: { fightId: string; round: number }): string[] {
   const fighters = combatOpponents(state, declarer).map((entry) => combatFightCombatant(entry, roster)).filter((entry): entry is LubecCombatant => entry !== null)
-  const attackable = postureTargets(state, fighters, sheet, context).map(lubecCombatantKey)
+  const attackable = postureTargets(state, declarer, fighters, sheet, context).map(lubecCombatantKey)
   // With nobody to attack, Full Defense still guards against someone: start on the first opponent.
   return attackable.length ? attackable : combatOpponents(state, declarer).map((entry) => entry.key)
 }
@@ -199,7 +199,7 @@ function DeclareBody(body: BodyProps) {
   const run = useCombatRun()
   const model = attackWindowModel({ state, attack: draftAttack(declarer), attacker: declarer, sheet, draft, fightId: body.fightId, roster: body.roster })
   // On the ground with nobody the posture rules let them attack: the same Full Defense only.
-  const down = combatPosture(sheet, context) === 'prone' && model.targets.length === 0
+  const down = combatPosture(sheet, context, declarer) === 'prone' && model.targets.length === 0
   const [fullChosen, setFull] = useState(false)
   const full = down || fullChosen
   const [against, setAgainst] = useState<string | null>(null)

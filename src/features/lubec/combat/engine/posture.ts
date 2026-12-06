@@ -1,6 +1,7 @@
 import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
 import { downCards } from './down'
+import { isDown } from './grounded'
 import type { CombatInputRound } from './inputModifiers'
 import { combatantOf, combatSheetOf } from './attackParty'
 import { combatFightingTraining } from './attackMath'
@@ -9,8 +10,8 @@ import type { Combatant, CombatRecords, CombatState } from './types'
 /** How a fighter is placed: on their feet, or on the ground (knocked down, until they Stand). */
 export type CombatPosture = 'standing' | 'prone'
 
-export const combatPosture = (sheet: LubecCharacterSheet, context: CombatInputRound | null): CombatPosture =>
-  (downCards(sheet, context).length ? 'prone' : 'standing')
+export const combatPosture = (sheet: LubecCharacterSheet, context: CombatInputRound | null, fighter?: Pick<Combatant, 'grounded'> | null): CombatPosture =>
+  (fighter?.grounded || downCards(sheet, context).length ? 'prone' : 'standing')
 
 /** The kind of attack posture asks about: only whether it reaches from a distance. */
 export type CombatPostureAttack = Pick<LubecAttackChoice, 'ranged'>
@@ -37,8 +38,8 @@ export const postureAllowsAny = (attacker: CombatPosture, target: CombatPosture,
  */
 export function combatantPosture(records: CombatRecords, combatant: Combatant, context: CombatInputRound | null): CombatPosture {
   const sheet = combatSheetOf(records, combatant)
-  if (sheet) return combatPosture(sheet.sheet, context)
-  return combatant.prone ? 'prone' : 'standing'
+  if (sheet) return combatPosture(sheet.sheet, context, combatant)
+  return isDown(combatant) ? 'prone' : 'standing'
 }
 
 /** Refuse an attack the two fighters' postures do not allow, read as they are now. */

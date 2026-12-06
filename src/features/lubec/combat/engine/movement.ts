@@ -70,7 +70,7 @@ function requireCanChoose(state: CombatState, combatant: Combatant) {
 }
 
 function requireDownChoice(combatant: Combatant, record: CombatSheet | null, choice: CombatMovementChoice) {
-  const down = record ? downCards(record.sheet, null).length > 0 : false
+  const down = combatant.grounded === true || (record ? downCards(record.sheet, null).length > 0 : false)
   if (down && (choice === 'run' || choice === 'evade')) throw new Error(`${combatant.name} is knocked down: Stay down or Stand.`)
   if (choice === 'stand' && !down) throw new Error(`${combatant.name} is not knocked down.`)
 }
@@ -128,6 +128,16 @@ function finishMovements(fight: CombatFight, moved: Map<string, CombatMovement>,
 
 type Standing = ReturnType<typeof rollStand>
 
+/** A Stand ends a hold's grounding too, on either result (R8.2); the down cards go with the sheet change. */
+function upFromTheGround(state: CombatState, key: string): CombatState {
+  return { ...state, combatants: state.combatants.map((entry) => {
+    if (entry.key !== key || !entry.grounded) return entry
+    const rest = { ...entry }
+    delete rest.grounded
+    return rest
+  }) }
+}
+
 function standLog(combatant: Combatant, stand: Standing, breakdown: Pick<CombatRoll, 'breakdown'>): CombatPlan['logs'][number] {
   return { event: `${combatant.name} ${stand.success ? 'stood, spending Movement only' : `stood after a failed Speed Check: Action + Defense lost, +${stand.stress} Stress`}.`, actor: combatant.key,
     roll: { who: combatant.name, what: 'Stand - Speed Check', roll: String(stand.result).padStart(2, '0'), target: `at or under ${stand.target}`, tone: stand.success ? 'ok' : 'bad', result: stand.success ? 'Standing' : 'Standing · Action + Defense lost', ...rollDiceOf(stand), ...breakdown } }
@@ -146,9 +156,10 @@ function finishStand(state: CombatState, combatant: Combatant, records: CombatRe
   requireDue(state, combatant, record!)
   const context = { fightId, round: state.round }
   const down = downCards(record!.sheet, context)
-  if (!down.length) throw new Error(`${combatant.name} is not knocked down.`)
+  if (!down.length && !combatant.grounded) throw new Error(`${combatant.name} is not knocked down.`)
   const stand = rollStand(record!, context, entropy)
-  const next = stand.success ? state : withLostStages(state, combatant.key, { movement: [], action: [state.round] }, 'Failed Stand')
+  const up = upFromTheGround(state, combatant.key)
+  const next = stand.success ? up : withLostStages(up, combatant.key, { movement: [], action: [state.round] }, 'Failed Stand')
   return { state: next, stand, sheetEffects: standSheetEffects(combatant, down, stand), breakdown: valueBreakdownOf(record, 'Speed', stand.target, context) }
 }
 

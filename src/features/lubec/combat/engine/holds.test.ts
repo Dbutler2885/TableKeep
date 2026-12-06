@@ -38,7 +38,7 @@ describe('establishing a Clinch', () => {
     expect(plan.fight.state.attack).toMatchObject({ step: 'grip', maneuver: { impact: 5, grip: { level: 5, holderKey: ROY, mode: 'new' } } })
     expect(plan.fight.state.pendingActions).toEqual([{ combatantKey: ROY, action: 'grip' }])
     expect(pairOf(plan.fight.state, ROY)).toBeNull()
-    expect(gripOptions({ mode: 'new', rolled: 5, current: null, free: ['left', 'right'], droppable: [] }).map((option) => [option.row, option.level, option.drop])).toEqual([
+    expect(gripOptions({ kind: 'clinch', mode: 'new', rolled: 5, current: null, free: ['left', 'right'], droppable: [] }).map((option) => [option.row, option.level, option.drop])).toEqual([
       ['C1', 2, []], ['C2a', 4, []], ['C2b', 4, []], ['C3', 5, []],
     ])
   })
@@ -64,7 +64,7 @@ describe('establishing a Clinch', () => {
     // Roy holds a bat in his left hand: Handle at Disadvantage keeps the worse of 35 and 32, both Quality 3.
     const { records, plan } = royClinches([bat], { roll: [35, 32] })
     expect(plan.fight.state.attack!.roll).toMatchObject({ roll: 32, quality: 3, dice: [35, 32], mode: 'disadvantage', because: expect.stringContaining('Grabbing with one free hand') })
-    expect(gripOptions({ mode: 'new', rolled: 6, current: null, free: ['right'], droppable: [{ hand: 'left', itemId: 'bat' }] }).find((option) => option.row === 'C3')).toMatchObject({ level: 6, drop: ['bat'] })
+    expect(gripOptions({ kind: 'clinch', mode: 'new', rolled: 6, current: null, free: ['right'], droppable: [{ hand: 'left', itemId: 'bat' }] }).find((option) => option.row === 'C3')).toMatchObject({ level: 6, drop: ['bat'] })
     expect(() => act(records, { type: 'grip', actor: ROY, row: 'C3' })).toThrow('The hands changed. Choose the grip again.')
     const dropped = act(records, { type: 'grip', actor: ROY, row: 'C3', drop: ['bat'] })
     expect(pairIn(dropped.records)).toMatchObject({ row: 'C3', level: 5, holderHands: ['right', 'left'] })
@@ -170,7 +170,7 @@ describe('Break Free, Tighten and Release', () => {
     records = act(records, { type: 'strength', actor: ROY, dice: [21] }).records
     const tightened = act(records, { type: 'resist', actor: HERO, by: player, dice: [99] })
     expect(tightened.plan.fight.state.attack).toMatchObject({ step: 'grip', maneuver: { grip: { level: 8, mode: 'tighten' } } })
-    expect(gripOptions({ mode: 'tighten', rolled: 8, current: pairIn(records), free: ['left', 'right'], droppable: [] }).map((option) => [option.row, option.level])).toEqual([['C3', 6], ['C4', 8]])
+    expect(gripOptions({ kind: 'clinch', mode: 'tighten', rolled: 8, current: pairIn(records), free: ['left', 'right'], droppable: [] }).map((option) => [option.row, option.level])).toEqual([['C3', 6], ['C4', 8]])
     expect(pairIn(act(tightened.records, { type: 'grip', actor: ROY, row: 'C4' }).records)).toMatchObject({ level: 8, row: 'C4' })
     const zero = act(records, { type: 'resist', actor: HERO, by: player, dice: [30] })
     expect(zero.plan.fight.state.lastAttack ?? zero.plan.fight.state.attack).toMatchObject({ outcome: 'failed', maneuver: { hold: { before: 5, level: 5 } } })

@@ -28,6 +28,7 @@ export type AttackCommands = {
   resist: (actorKey: string, called?: CombatCalled | null) => AttackAct
   /** The holder takes the hold: its row, the arm it ties up, and any free drop it needs. */
   grip: (actorKey: string, choice: { row: string; pin?: string; drop: string[] }) => AttackAct
+  chokeMode: (actorKey: string, choke: boolean) => AttackAct
   begin: () => AttackAct
   initiative: (actorKey: string, called?: CombatCalled | null) => AttackAct
   npcInitiative: () => AttackAct
@@ -80,6 +81,7 @@ export function attackCommands(scope: CampaignScope, live: LubecLiveFight, send:
     check: (actorKey, called) => act(actorKey, { type: 'check', ...calledOf(called) }),
     resist: (actorKey, called) => act(actorKey, { type: 'resist', ...calledOf(called) }),
     grip: (actorKey, choice) => act(actorKey, { type: 'grip', ...choice }),
+    chokeMode: (actorKey, choke) => act(actorKey, { type: 'chokeMode', choke }),
     begin: () => act(null, { type: 'begin' }),
     initiative: (actorKey, called) => act(actorKey, { type: 'initiative', ...calledOf(called) }),
     npcInitiative: () => act(null, { type: 'npcInitiative' }),

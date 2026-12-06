@@ -6,22 +6,25 @@ import { closeAttack, stepRequest } from './attackFlow'
 import { attackAt, attackRepair, combatantOf, combatSheetOf } from './attackParty'
 import type { CombatLog } from './combatFeedback'
 import { requireGm, requireLiveContext } from './context'
-import { CLINCH_ROWS, HANDS, holdRow, holdWords, levelFor, rowsAt, tierOf, type CombatHoldRow } from './holdRows'
+import type { CombatEntropy } from './commandEntropy'
+import { HANDS, holdRow, holdWords, levelFor, rowsAt, rowsOf, tierOf, type CombatHoldRow } from './holdRows'
 import { combatHands, type CombatInputRound } from './inputModifiers'
 import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
 import { combatPairs, droppableHands, freeHands, pairOf } from './pairs'
-import type { CombatAttack, CombatFight, CombatGripMode, CombatHand, CombatHandler, CombatManeuver, CombatPair, CombatPlan, CombatState } from './types'
+import type { CombatAttack, CombatChoke, CombatFight, CombatGripMode, CombatHand, CombatHandler, CombatManeuver, CombatPair, CombatPairKind, CombatPlan, CombatState } from './types'
 
-// What a hold maneuver does once its rolls are in (R4.2, R4.5-R4.7). A new
-// Clinch, and a Tighten or Break Free that lands in a different row, waits for
-// the holder's grip: the row they take, any arm they pin, and any free drop the
-// row's hands need (R2.3). A weaker row records the top of its band; a Tighten
-// never lowers the hold. Everything else commits as the last roll lands.
+// What a hold maneuver does once its rolls are in (R4.2, R4.4-R4.7). A new
+// Clinch or Pin / Mount, and a Tighten or Break Free that lands in a row asking
+// something of its holder, waits for the holder's grip: the row they take, any
+// arm they pin, and any free drop the row's hands need (R2.3). A weaker row
+// records the top of its band; a Tighten never lowers the hold. A Break Free
+// that takes a Ground hold below 0 waits for Bottom to Escape or Reverse.
+// Everything else commits as the last roll lands.
 
 /** One row the holder may take, the Hold Level it records, and what it needs dropped first (null: no usable hands for it). */
 export type CombatGripOption = { row: string; label: string; level: number; pins: 0 | 1 | 2; drop: string[] | null }
 
-type GripInput = { mode: CombatGripMode; rolled: number; current: CombatPair | null; free: CombatHand[]; droppable: { hand: CombatHand; itemId: string }[] }
+type GripInput = { kind: CombatPairKind; mode: CombatGripMode; rolled: number; current: CombatPair | null; free: CombatHand[]; droppable: { hand: CombatHand; itemId: string }[] }
 
 /** The fewest held things to drop, left hand first, that free `missing` more usable hands; null when none would. */
 function dropsFor(missing: number, free: CombatHand[], droppable: GripInput['droppable']): string[] | null {
@@ -36,12 +39,12 @@ function dropsFor(missing: number, free: CombatHand[], droppable: GripInput['dro
   return freed.size >= missing ? items : null
 }
 
-/** The rows a grip may take: a new hold anything up to the rolled row; a Tighten nothing below its row; a step only the row now read. */
-function gripRows({ mode, rolled, current }: GripInput): readonly CombatHoldRow[] {
-  if (mode === 'step') return rowsAt('clinch', rolled)
-  const top = tierOf(rowsAt('clinch', rolled)[0])
+/** The rows a grip may take: a new hold or Reversal anything up to the rolled row; a Tighten nothing below its row; a step only the row now read. */
+function gripRows({ kind, mode, rolled, current }: GripInput): readonly CombatHoldRow[] {
+  if (mode === 'step') return rowsAt(kind, rolled)
+  const top = tierOf(rowsAt(kind, rolled)[0])
   const floor = mode === 'tighten' && current ? tierOf(holdRow(current.row)) : 0
-  return CLINCH_ROWS.filter((row) => tierOf(row) <= top && tierOf(row) >= floor)
+  return rowsOf(kind).filter((row) => tierOf(row) <= top && tierOf(row) >= floor)
 }
 
 function gripLevel(input: GripInput, row: CombatHoldRow): number {
@@ -75,10 +78,49 @@ function pinnedArms(row: CombatHoldRow, current: CombatPair | null, pick: unknow
 
 const nameOf = (state: CombatState, key: string) => combatantOf(state, key).name
 
+/** A hold's own id, through any GM corrections, which replace it under a new suffix. */
+const holdIdentity = (pair: CombatPair) => pair.id.split('~')[0]
+
+/**
+ * A choke's countdown across a change of hold (the spec's choke countdown): the same choke kept on keeps its due round,
+ * a new one rolls d4 from this round, and a hold that does not choke has none. A Reversal is a new hold.
+ */
+export function chokeAfter(before: CombatPair | null, after: CombatPair, round: number, entropy: CombatEntropy | null): CombatChoke | null {
+  if (!holdRow(after.row).choke) return null
+  const kept = before && holdIdentity(before) === holdIdentity(after) && before.holderKey === after.holderKey && holdRow(before.row).choke && before.choke
+  if (kept) return before.choke!
+  if (!entropy) throw new Error('A new choke needs its d4.')
+  const roll = entropy.die('choke', 4)
+  return { started: round, due: round + roll, roll }
+}
+
+/** The pair with its choke countdown as `chokeAfter` reads it; a pair without one carries none. */
+export function withChoke(before: CombatPair | null, after: CombatPair, round: number, entropy: CombatEntropy | null): CombatPair {
+  const choke = chokeAfter(before, after, round, entropy)
+  const rest = { ...after }
+  delete rest.choke
+  return choke ? { ...rest, choke } : rest
+}
+
+/** "Wayne's choke on Roy is on: it is due at the end of round 4 (d4 2)." */
+export function chokeLogs(before: CombatPair | null, after: CombatPair | null, state: CombatState): CombatLog[] {
+  const was = before?.choke ?? null
+  const now = after?.choke ?? null
+  if (now && now !== was) return [{ event: `${nameOf(state, after!.holderKey)}'s choke on ${nameOf(state, after!.heldKey)} is on: it is due at the end of round ${now.due} (d4 ${now.roll}).`, actor: after!.holderKey }]
+  if (was && !now) return [{ event: `${nameOf(state, before!.holderKey)}'s choke on ${nameOf(state, before!.heldKey)} is off.`, actor: null }]
+  return []
+}
+
+/** On the ground in a hold: Top goes down with Bottom, by the hold rather than a card, until they Stand (R4.1, R4.4). */
+function grounded(state: CombatState, key: string): CombatState {
+  return { ...state, combatants: state.combatants.map((entry) => (entry.key === key && !entry.prone && !entry.grounded ? { ...entry, grounded: true as const } : entry)) }
+}
+
 /** "Hold Level 2 → 5", or the new hold's level. */
 const levelWords = (hold: NonNullable<CombatManeuver['hold']>): string =>
   (hold.before === undefined ? `Hold Level ${hold.level}` : `Hold Level ${hold.before} → ${hold.level}`)
 
+/** Held in the hold a grip makes: the one who broke free in a step, otherwise the attack's target (for a Reversal, the old Top). */
 function heldKeyOf(attack: CombatAttack, mode: CombatGripMode): string {
   return mode === 'step' ? attack.attackerKey : attack.aim!.targetKey
 }
@@ -90,8 +132,8 @@ function withPair(state: CombatState, pair: CombatPair): CombatState {
 const withoutPair = (state: CombatState, pair: CombatPair): CombatState => ({ ...state, pairs: (state.pairs ?? []).filter((entry) => entry.id !== pair.id) })
 
 /** The open attack waiting on its holder's grip, with what the grip settles. */
-function gripStep(state: CombatState, attack: CombatAttack, level: number, holderKey: string, mode: CombatGripMode, impact: number): CombatState {
-  const maneuver: CombatManeuver = { ...attack.maneuver, impact, grip: { level, holderKey, mode } }
+function gripStep(state: CombatState, attack: CombatAttack, level: number, holderKey: string, mode: CombatGripMode, impact: number, kind: CombatPairKind): CombatState {
+  const maneuver: CombatManeuver = { ...attack.maneuver, impact, grip: { level, holderKey, mode, kind } }
   return { ...state, attack: { ...attack, step: 'grip', maneuver, repair: null }, pendingActions: stepRequest(holderKey, 'grip') }
 }
 
@@ -99,12 +141,19 @@ function closeWith(state: CombatState, attack: CombatAttack, outcome: 'succeeded
   return closeAttack(state, { ...attack, maneuver: { ...attack.maneuver, grip: null, ...extra } }, outcome)
 }
 
-/** A Clinch's Impact (R4.2): at 1 or more the holder takes a grip at that level; otherwise the target slips it. */
-export function settleClinch(state: CombatState, attack: CombatAttack, impact: number): { state: CombatState; logs: CombatLog[] } {
+/**
+ * A Clinch's or Pin / Mount's Impact (R4.2, R4.4): at 1 or more the holder takes a grip at that level, a Pin / Mount on
+ * the ground with no Slam; otherwise the target slips it.
+ */
+export function settleNewHold(state: CombatState, attack: CombatAttack, impact: number): { state: CombatState; logs: CombatLog[] } {
   const attacker = nameOf(state, attack.attackerKey)
   const target = nameOf(state, attack.aim!.targetKey)
-  if (impact < 1) return { state: closeWith(state, attack, 'failed', { impact, result: `${target} slips ${attacker}'s grab.` }), logs: [] }
-  return { state: gripStep(state, attack, impact, attack.attackerKey, 'new', impact), logs: [] }
+  const kind: CombatPairKind = attack.frozen?.choice.maneuver === 'pinMount' ? 'ground' : 'clinch'
+  if (impact < 1) {
+    const result = kind === 'ground' ? `${target} squirms out from under ${attacker}.` : `${target} slips ${attacker}'s grab.`
+    return { state: closeWith(state, attack, 'failed', { impact, result }), logs: [] }
+  }
+  return { state: gripStep(state, attack, impact, attack.attackerKey, 'new', impact, kind), logs: [] }
 }
 
 /** A Tighten (R4.7): positive Impact adds to the Hold Level; nothing else changes the hold. A new row waits on the grip. */
@@ -115,42 +164,52 @@ export function settleTighten(state: CombatState, attack: CombatAttack, impact: 
     return { state: closeWith(state, attack, 'failed', { impact, hold, result: `No tighter: ${holdWords(pair)} holds as it was.` }), logs: [] }
   }
   const level = pair.level + impact
-  if (rowsAt('clinch', level).some((row) => row.id === pair.row)) {
+  if (rowsAt(pair.kind, level).some((row) => row.id === pair.row)) {
     const hold = { before: pair.level, level, row: pair.row }
     const next = { ...pair, level }
     return { state: closeWith(withPair(state, next), attack, 'succeeded', { impact, hold, result: `${levelWords(hold)}, ${holdRow(pair.row).label}.` }), logs: [] }
   }
-  return { state: gripStep(state, attack, level, attack.attackerKey, 'tighten', impact), logs: [] }
+  return { state: gripStep(state, attack, level, attack.attackerKey, 'tighten', impact, pair.kind), logs: [] }
 }
 
+/** Whether a step down to this row asks the holder something: which C2, which arm, or a hand the row needs that the hold did not hold. */
+const stepAsks = (pair: CombatPair, rows: readonly CombatHoldRow[], row: CombatHoldRow, same: boolean) =>
+  (rows.length > 1 && !same) || (row.pins === 1 && pair.pinned.length !== 1) || row.holderHands > pair.holderHands.length
+
 /**
- * Break Free (R4.5): Impact comes off the Hold Level. At 0 or below the Clinch ends; otherwise the weaker row holds at
- * once, keeping the holder's hands and pinned arm where the row still has them, and asking the holder only for a new C2.
+ * Break Free (R4.5): Impact comes off the Hold Level. A Clinch ends at 0 or below and a Ground hold at exactly 0, both
+ * fighters then Down and unheld. Below 0 on the ground Bottom chooses Escape or Reverse at the overshoot. Otherwise
+ * the weaker row holds at once, keeping the holder's hands and pinned arm where the row still has them.
  */
-export function settleBreakFree(state: CombatState, attack: CombatAttack, impact: number): { state: CombatState; logs: CombatLog[] } {
+export function settleBreakFree(state: CombatState, attack: CombatAttack, impact: number, entropy: CombatEntropy): { state: CombatState; logs: CombatLog[] } {
   const pair = pairOf(state, attack.attackerKey)!
   const held = nameOf(state, pair.heldKey)
   const holder = nameOf(state, pair.holderKey)
   const level = pair.level - impact
+  if (level < 0 && pair.kind === 'ground') return { state: gripStep(state, attack, -level, pair.heldKey, 'reverse', impact, 'ground'), logs: [] }
   if (level <= 0) {
-    const hold = { before: pair.level, level: 0, row: null }
-    return { state: closeWith(withoutPair(state, pair), attack, 'succeeded', { impact, hold, result: `${held} broke free of ${holder}.` }), logs: [] }
+    const hold = { before: pair.level, level: 0, row: null, kind: pair.kind }
+    const result = pair.kind === 'ground' ? `${held} escaped from under ${holder}: both are down, unheld.` : `${held} broke free of ${holder}.`
+    return { state: closeWith(withoutPair(state, pair), attack, 'succeeded', { impact, hold, result }), logs: chokeLogs(pair, null, state) }
   }
-  const rows = rowsAt('clinch', level)
+  const rows = rowsAt(pair.kind, level)
   const same = rows.find((row) => row.id === pair.row)
-  if (rows.length > 1 && !same) return { state: gripStep(state, attack, level, pair.holderKey, 'step', impact), logs: [] }
   const row = same ?? rows[0]
-  const next: CombatPair = { ...pair, level, row: row.id, holderHands: pair.holderHands.slice(0, row.holderHands), pinned: row.pins === 2 ? [...HANDS] : row.pins === 0 ? [] : pair.pinned }
+  if (stepAsks(pair, rows, row, Boolean(same))) return { state: gripStep(state, attack, level, pair.holderKey, 'step', impact, pair.kind), logs: [] }
+  const moved: CombatPair = { ...pair, level, row: row.id, holderHands: pair.holderHands.slice(0, row.holderHands), pinned: row.pins === 2 ? [...HANDS] : row.pins === 0 ? [] : pair.pinned }
+  const next = withChoke(pair, moved, state.round, entropy)
   const hold = { before: pair.level, level, row: row.id }
-  return { state: closeWith(withPair(state, next), attack, 'succeeded', { impact, hold, result: `${levelWords(hold)}, ${row.label}. ${held} is still held.` }), logs: [] }
+  const result = `${levelWords(hold)}, ${row.label}. ${held} is still ${pair.kind === 'ground' ? 'pinned' : 'held'}.`
+  return { state: closeWith(withPair(state, next), attack, 'succeeded', { impact, hold, result }), logs: chokeLogs(pair, next, state) }
 }
 
-/** Voluntary Release (R4.6): the holder's Action on their own turn; the hold ends and both fighters stand free. */
+/** Voluntary Release (R4.6): the holder's Action on their own turn; the hold ends, a Clinch standing and a Ground hold with both still down. */
 export function releaseState(state: CombatState, attack: CombatAttack): { state: CombatState; logs: CombatLog[] } {
   const pair = pairOf(state, attack.attackerKey)!
-  const result = `${nameOf(state, pair.holderKey)} let go of ${nameOf(state, pair.heldKey)}.`
-  const hold = { before: pair.level, level: 0, row: null }
-  return { state: closeWith(withoutPair(state, pair), attack, 'released', { hold, result }), logs: [{ event: result, actor: attack.attackerKey }] }
+  const words = `${nameOf(state, pair.holderKey)} let go of ${nameOf(state, pair.heldKey)}`
+  const result = pair.kind === 'ground' ? `${words}: both are down, unheld.` : `${words}.`
+  const hold = { before: pair.level, level: 0, row: null, kind: pair.kind }
+  return { state: closeWith(withoutPair(state, pair), attack, 'released', { hold, result }), logs: [{ event: result, actor: attack.attackerKey }, ...chokeLogs(pair, null, state)] }
 }
 
 /** The Floor record is written whole into the fight; a parsed field left undefined has no place in it. */
@@ -181,17 +240,45 @@ const holderOfGrip = (attack: CombatAttack): string => attack.maneuver?.grip?.ho
  */
 export function gripChoices(state: CombatState, attack: CombatAttack, sheet: LubecCharacterSheet, context: CombatInputRound) {
   const { level, holderKey, mode } = attack.maneuver!.grip!
-  const current = mode === 'new' ? null : pairOf(state, holderKey)
-  if (mode !== 'new' && !current) throw new Error('That hold has ended.')
+  const kind = gripKind(attack)
+  // The hold this grip changes; a Reversal replaces Bottom's old hold with a new one of their own.
+  const existing = mode === 'new' ? null : pairOf(state, holderKey)
+  if (mode !== 'new' && !existing) throw new Error('That hold has ended.')
+  const current = mode === 'reverse' ? null : existing
   const limits = combatHands(sheet, context)
   const free = freeHands(sheet.gear, limits)
-  return { mode, current, limits, free, options: gripOptions({ mode, rolled: level, current, free, droppable: droppableHands(sheet.gear, limits) }) }
+  const options = gripOptions({ kind, mode, rolled: level, current, free, droppable: droppableHands(sheet.gear, limits) })
+  // Escape: always Bottom's other branch of an overshoot, and the way out of a step down no hand can take (R4.5).
+  const escape = mode === 'reverse' || (mode === 'step' && options.every((option) => option.drop === null))
+  return { mode, kind, current, existing, limits, free, options, escape }
+}
+
+/** The kind of hold a grip makes: a Ground one for Pin / Mount and anything already on the ground. */
+export const gripKind = (attack: CombatAttack): CombatPairKind => attack.maneuver?.grip?.kind ?? 'clinch'
+
+/** What letting a grip go does: a Reversal's Escape, or a step down no hand can take. Both leave everyone where they are, unheld. */
+function escaped(state: CombatState, attack: CombatAttack, pair: CombatPair, holderKey: string): CombatPlan['fight']['state'] {
+  const mode = attack.maneuver!.grip!.mode
+  const result = mode === 'reverse'
+    ? `${nameOf(state, pair.heldKey)} escaped from under ${nameOf(state, pair.holderKey)}: both are down, unheld.`
+    : `${nameOf(state, holderKey)} has no hand to keep the hold: ${pair.kind === 'ground' ? 'both are down, unheld' : `${nameOf(state, pair.heldKey)} is free`}.`
+  const hold = { before: pair.level, level: 0, row: null, kind: pair.kind }
+  return closeWith(withoutPair(state, pair), attack, 'succeeded', { hold, result, grip: attack.maneuver!.grip })
 }
 
 const sameItems = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id))
 
 /** The holder's grip: the row, the arm, and any free drop its hands need, checked against the hands as they are now. */
-const grip: CombatHandler = (command, records, authority) => {
+/** "Wayne has Roy pinned: Ground 3 · Mounted (left arm trapped).", in the words of the grip's own move. */
+function gripResult(state: CombatState, mode: CombatGripMode, pair: CombatPair, hold: NonNullable<CombatManeuver['hold']>): string {
+  const holder = nameOf(state, pair.holderKey)
+  const held = nameOf(state, pair.heldKey)
+  if (mode === 'reverse') return `${holder} reversed onto ${held}: ${holdWords(pair)}.`
+  if (mode !== 'new') return `${levelWords(hold)}: ${holdWords(pair)}.`
+  return pair.kind === 'ground' ? `${holder} has ${held} pinned: ${holdWords(pair)}.` : `${holder} has ${held} in a Clinch: ${holdWords(pair)}.`
+}
+
+const grip: CombatHandler = (command, records, authority, entropy) => {
   const fight = requireLiveContext(command, records, authority)
   const attack = attackAt(fight.state, command, 'grip', holderOfGrip)
   const holder = combatantOf(fight.state, holderOfGrip(attack))
@@ -199,7 +286,12 @@ const grip: CombatHandler = (command, records, authority) => {
   const record = combatSheetOf(records, holder)
   const repair = attackRepair(holder, record)
   if (repair) throw new Error(repair)
-  const { mode, current, limits, free, options } = gripChoices(fight.state, attack, record!.sheet, { fightId: command.envelope.fightId, round: fight.state.round })
+  const { mode, kind, current, existing, limits, free, options, escape } = gripChoices(fight.state, attack, record!.sheet, { fightId: command.envelope.fightId, round: fight.state.round })
+  if (command.payload.row === 'escape') {
+    if (!escape) throw new Error('Choose one of the holds offered.')
+    const state = escaped(fight.state, attack, existing!, holderKey)
+    return { fight: { ...fight, state } as CombatFight, items: [], logs: [{ event: state.attack!.maneuver!.result!, actor: holderKey }, ...chokeLogs(existing, null, fight.state)] }
+  }
   const chosen = options.find((option) => option.row === command.payload.row)
   if (!chosen) throw new Error('Choose one of the holds offered.')
   if (chosen.drop === null) throw new Error(`${holder.name} has no usable hands for that hold.`)
@@ -208,17 +300,20 @@ const grip: CombatHandler = (command, records, authority) => {
   const row = holdRow(chosen.row)
   const dropped = dropAll(fight.state, record!.sheet.gear, chosen.drop)
   const freed = freeHands(dropped.gear, limits).filter((hand) => !free.includes(hand))
-  const pair: CombatPair = {
-    id: current?.id ?? `pair-${attack.id}`, kind: 'clinch', holderKey, heldKey: heldKeyOf(attack, mode), level: chosen.level, row: row.id,
+  const made: CombatPair = {
+    id: current?.id ?? `pair-${attack.id}`, kind, holderKey, heldKey: heldKeyOf(attack, mode), level: chosen.level, row: row.id,
     holderHands: holdingHands(row, current, free, freed), pinned: pinnedArms(row, current, command.payload.pin),
   }
-  const hold = { ...(current ? { before: current.level } : {}), level: pair.level, row: pair.row }
-  const held = nameOf(fight.state, pair.heldKey)
-  const result = mode === 'new' ? `${holder.name} has ${held} in a Clinch: ${holdWords(pair)}.` : `${levelWords(hold)}: ${holdWords(pair)}.`
+  const pair = withChoke(current, made, fight.state.round, entropy)
+  const hold = { ...(existing ? { before: existing.level } : {}), level: pair.level, row: pair.row }
+  const result = gripResult(fight.state, mode, pair, hold)
+  // A Reversal ends Bottom's old hold in the same commit; a Ground hold puts Top down with Bottom.
+  const unpaired = mode === 'reverse' ? withoutPair(dropped.state, existing!) : dropped.state
+  const placed = kind === 'ground' ? grounded(unpaired, holderKey) : unpaired
   // The grip stays on the closed attack, so the table can still read which choice it was.
-  const state = closeWith(withPair(dropped.state, pair), attack, 'succeeded', { hold, result, grip: attack.maneuver!.grip })
+  const state = closeWith(withPair(placed, pair), attack, 'succeeded', { hold, result, grip: attack.maneuver!.grip })
   const dropLogs: CombatLog[] = dropped.names.map((name) => ({ event: `${holder.name} dropped the ${name} on the Floor, free, to take the hold.`, actor: holderKey }))
-  const plan: CombatPlan = { fight: { ...fight, state } as CombatFight, items: [], logs: [...dropLogs, { event: result, actor: holderKey }] }
+  const plan: CombatPlan = { fight: { ...fight, state } as CombatFight, items: [], logs: [...dropLogs, { event: result, actor: holderKey }, ...chokeLogs(existing, pair, fight.state)] }
   return chosen.drop.length ? { ...plan, sheets: [{ selection: { kind: holder.kind, sheetId: holder.sheetId }, gear: dropped.gear }] } : plan
 }
 
@@ -262,7 +357,7 @@ const sameHold = (a: CombatPair, b: CombatPair) =>
  * The GM's Release / Adjust Hold (R1.3): changes only the current hold, named by its id, and its dependent state.
  * Settled dice, wounds and gear stay as they are; the restrictions the new hold sets are read from it from now on.
  */
-const adjustHold: CombatHandler = (command, records, authority) => {
+const adjustHold: CombatHandler = (command, records, authority, entropy) => {
   requireGm(authority)
   const fight = requireLiveContext(command, records, authority)
   const pair = combatPairs(fight.state).find((entry) => entry.id === command.payload.pairId)
@@ -272,12 +367,41 @@ const adjustHold: CombatHandler = (command, records, authority) => {
   const holder = nameOf(fight.state, pair.holderKey)
   const held = nameOf(fight.state, pair.heldKey)
   if (command.payload.release === true) {
-    return { fight: { ...fight, state: withoutPair(fight.state, pair) }, items: [], logs: [{ event: `The GM released ${holder}'s hold on ${held}.`, actor: null }] }
+    return { fight: { ...fight, state: withoutPair(fight.state, pair) }, items: [], logs: [{ event: `The GM released ${holder}'s hold on ${held}.`, actor: null }, ...chokeLogs(pair, null, fight.state)] }
   }
-  const next = corrected(fight.state, pair, records, command)
-  if (sameHold(pair, next)) throw new Error('That is the hold already.')
+  const fixed = corrected(fight.state, pair, records, command)
+  if (sameHold(pair, fixed)) throw new Error('That is the hold already.')
+  const next = withChoke(pair, fixed, fight.state.round, entropy)
   const state = withPair(withoutPair(fight.state, pair), next)
-  return { fight: { ...fight, state }, items: [], logs: [{ event: `The GM corrected ${holder}'s hold on ${held}: ${holdWords(pair)} → ${holdWords(next)}.`, actor: null }] }
+  const logs = [{ event: `The GM corrected ${holder}'s hold on ${held}: ${holdWords(pair)} → ${holdWords(next)}.`, actor: null }, ...chokeLogs(pair, next, fight.state)]
+  return { fight: { ...fight, state }, items: [], logs }
 }
 
-export const combatHoldHandlers: Readonly<Record<string, CombatHandler>> = { grip, adjustHold }
+/**
+ * Top's choice at Total lockdown, at the start of their own Action before its first roll, once a turn: the choke, with
+ * both hands and no Attack, or one hand free. Choking again starts a fresh countdown; letting go of it ends the old one.
+ */
+const chokeMode: CombatHandler = (command, records, authority, entropy) => {
+  const fight = requireLiveContext(command, records, authority)
+  const attack = attackAt(fight.state, command, 'aim')
+  const top = combatantOf(fight.state, attack.attackerKey)
+  const pair = pairOf(fight.state, top.key)
+  if (!pair || pair.kind !== 'ground' || pair.holderKey !== top.key || pair.level < 7) throw new Error(`${top.name} is not on top in Total lockdown.`)
+  if (attack.chokeSwitched) throw new Error(`${top.name} has already chosen this turn.`)
+  const choke = command.payload.choke === true
+  const row = holdRow(choke ? 'G5c' : 'G5')
+  if (pair.row === row.id) throw new Error(choke ? 'The choke is already on.' : 'The choke is already off.')
+  if (choke && !attack.frozen!.choice.maneuver) throw new Error(`The choke takes both of ${top.name}'s hands: no Attack this turn. Choose again to choke.`)
+  const record = combatSheetOf(records, top)
+  const repair = attackRepair(top, record)
+  if (repair) throw new Error(repair)
+  const free = freeHands(record!.sheet.gear, combatHands(record!.sheet, { fightId: command.envelope.fightId, round: fight.state.round }))
+  const holderHands = holdingHands(row, pair, free, [])
+  if (holderHands.length < row.holderHands) throw new Error(`${top.name} needs both hands free to choke.`)
+  const next = withChoke(pair, { ...pair, row: row.id, holderHands }, fight.state.round, entropy)
+  const state = { ...withPair(fight.state, next), attack: { ...attack, chokeSwitched: true as const } }
+  const event = choke ? `${top.name} puts the choke on ${nameOf(fight.state, pair.heldKey)}.` : `${top.name} lets the choke go and keeps a hand free.`
+  return { fight: { ...fight, state }, items: [], logs: [{ event, actor: top.key }, ...chokeLogs(pair, next, fight.state)] }
+}
+
+export const combatHoldHandlers: Readonly<Record<string, CombatHandler>> = { grip, adjustHold, chokeMode }

@@ -518,6 +518,10 @@
 .shell-root[data-theme="lubec"] .lubec-combat .grip-pick > .label { display: block; margin: .6rem 0 .35rem; }
 .shell-root[data-theme="lubec"] .lubec-combat .grip-pick .modes.arms { grid-template-columns: repeat(2, minmax(0, 9rem)); }
 .shell-root[data-theme="lubec"] .lubec-combat .grip-take { margin: .6rem 0 0; }
+/* Top's choke switch at Total lockdown: the words and the one button on a line, set apart from the picks under it. */
+.shell-root[data-theme="lubec"] .lubec-combat .choke-switch { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin: .1rem 0 1rem; padding: .55rem .8rem; border-left: 4px solid var(--lubec-rust); background: rgba(23, 40, 43, .06); }
+.shell-root[data-theme="lubec"] .lubec-combat .choke-switch p { margin: 0; }
+.shell-root[data-theme="lubec"] .lubec-combat .choke-switch .note { flex: 1 1 22rem; }
 .shell-root[data-theme="lubec"] .lubec-combat .grip-pick > .note { margin: .5rem 0 0; }
 .shell-root[data-theme="lubec"] .lubec-combat .contest-side { min-width: 0; padding: .6rem .7rem; border: 1px solid var(--lubec-line); }
 .shell-root[data-theme="lubec"] .lubec-combat .contest-who { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin: 0 0 .3rem; }

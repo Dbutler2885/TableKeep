@@ -123,7 +123,7 @@ function attackDeclaration(fight: CombatFight, declarer: Combatant, record: Comb
 const nameOf = (state: CombatState, key: string): string => combatantOf(state, key).name
 
 /** "Slash at Roy", or a hold maneuver as the table says it: "Clinch Roy", "Break Free of Roy". */
-const HOLD_USES: Readonly<Record<string, string>> = { clinch: 'Clinch', tripThrow: 'Trip / Throw', tighten: 'Tighten on', release: 'Release', breakFree: 'Break Free of' }
+const HOLD_USES: Readonly<Record<string, string>> = { clinch: 'Clinch', tripThrow: 'Trip / Throw', pinMount: 'Pin / Mount', tighten: 'Tighten on', release: 'Release', breakFree: 'Break Free of' }
 const usedOn = (choice: { name: string; maneuver?: string }, target: string): string =>
   (choice.maneuver && HOLD_USES[choice.maneuver] ? `${HOLD_USES[choice.maneuver]} ${target}` : `${choice.name} at ${target}`)
 

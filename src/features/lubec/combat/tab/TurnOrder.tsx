@@ -28,11 +28,12 @@ function holdWordsOf(state: CombatState, combatant: Combatant): string {
   return status ? ` · ${status}` : ''
 }
 
-/** "Player · Speed 52 · rolled 38 under", once a combatant has rolled, any Evasive Movement, any hold, and why they are Out. */
+/** "Player · Holding Roy · Clinch 5 · Bear hug · Speed 52 · rolled 38 under": any hold first, then the roll once made, any Evasive Movement, and why they are Out. */
 function rowWords(state: CombatState, combatant: Combatant, userId: string): string {
   const rolled = combatant.initiative
   const roll = rolled ? ` · rolled ${pad(rolled.roll)} ${rolled.success ? 'under' : 'over'}` : ''
-  return `${combatantRole(combatant, userId)} · Speed ${combatant.speed}${roll}${evasiveWords(combatant)}${holdWordsOf(state, combatant)}${outWords(combatant)}${combatant.condition ? ` · ${LUBEC_CONDITION_NAMES[combatant.condition]}` : ''}`
+  // A hold comes first: on one cut-short line it is what the table most needs to see.
+  return `${combatantRole(combatant, userId)}${holdWordsOf(state, combatant)} · Speed ${combatant.speed}${roll}${evasiveWords(combatant)}${outWords(combatant)}${combatant.condition ? ` · ${LUBEC_CONDITION_NAMES[combatant.condition]}` : ''}`
 }
 
 function RowBadge({ out, now }: { out: boolean; now: boolean }) {

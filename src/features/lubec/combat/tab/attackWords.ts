@@ -32,7 +32,7 @@ export function heldItemName(state: CombatState, targetKey: string, itemId: stri
 const heldName = (state: CombatState, aim: CombatAim): string => heldItemName(state, aim.targetKey, aim.targetItemId)
 
 /** How a hold maneuver reads before its target's name: "Clinch Roy", "Break Free of Roy". */
-const HOLD_VERBS: Readonly<Record<string, string>> = { clinch: 'Clinch', tripThrow: 'Trip / Throw', tighten: 'Tighten on', release: 'Release', breakFree: 'Break Free of' }
+const HOLD_VERBS: Readonly<Record<string, string>> = { clinch: 'Clinch', tripThrow: 'Trip / Throw', pinMount: 'Pin / Mount', tighten: 'Tighten on', release: 'Release', breakFree: 'Break Free of' }
 
 /** The verb a maneuver puts before its target's name; a Disarm names the item after it instead. */
 export const maneuverVerb = (maneuver: string, name: string): string => HOLD_VERBS[maneuver] ?? name

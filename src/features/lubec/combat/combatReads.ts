@@ -82,6 +82,7 @@ const SHEET_DEPENDENCIES: Readonly<Record<string, SheetDependency>> = {
   strength: actorSheet,
   resist: actorSheet,
   grip: actorSheet,
+  chokeMode: actorSheet,
   check: actorSheet,
   initiative: actorSheet,
   npcInitiative: (_command, fight, authority) => gmOnly(authority, npcSelections(fight)),

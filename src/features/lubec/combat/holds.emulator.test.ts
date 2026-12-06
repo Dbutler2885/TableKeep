@@ -199,3 +199,79 @@ describe('a player\'s Trip / Throw, through the transaction (R4.3, A02, A03)', (
     expect(after.combatants.find((entry) => entry.key === HERO)!.prone).toBeUndefined()
   })
 })
+
+describe('Ground holds, through the transaction (R4.4, R4.5, the choke countdown, A02, A21)', () => {
+  const pin = { targetKey: ROY, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'pinMount', defense: null }
+  const down = { id: 'down', name: 'Knocked down', cause: 'Sweep', steps: [{ modifiers: [], labels: [], until: 'combat-end', restrictions: [{ kind: 'down' }] }] }
+
+  /** Roy is knocked down on his sheet, and the GM's table publishes it. */
+  async function royDown() {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(ref(context.firestore(), 'npcSheets/roy'), { 'lubec.effects': [down] })
+    })
+    expect(await act('gm', 'refresh-down', null, { type: 'refresh' })).toMatchObject({ ok: true })
+  }
+
+  it('lets Wayne pin Roy, who is down, keeps the grip Wayne\'s own, and puts both on the ground with no Stand for either', async () => {
+    await royDown()
+    await toWayneTurn(pin)
+    // One free hand and Pin / Mount's Advantage cancel: one die, Quality 5. Roy's guard fails; Wayne's Strength adds 2;
+    // Roy resists at Disadvantage and adds nothing: Impact 7, no Slam.
+    expect((await seeded('player', 'roll-hero', HERO, { type: 'roll', aim: pin }, { attack: [between(50, 59)] })).outcome).toMatchObject({ ok: true })
+    expect((await seeded('gm', 'defend-roy', ROY, { type: 'defend', split: { amount: 0 } }, { defense: [between(90, 100)] })).outcome).toMatchObject({ ok: true })
+    expect((await seeded('player', 'strength-hero', HERO, { type: 'strength' }, { 'maneuver-strength': [between(20, 29)] })).outcome).toMatchObject({ ok: true })
+    expect((await seeded('gm', 'resist-roy', ROY, { type: 'resist' }, { 'maneuver-resist': [between(90, 100), between(90, 100)] })).outcome).toMatchObject({ ok: true })
+    const gripping = (await readFight(as('gm'))).state
+    expect(gripping.attack).toMatchObject({ step: 'grip', maneuver: { impact: 7, grip: { level: 7, holderKey: HERO, mode: 'new', kind: 'ground' } } })
+    expect(gripping.attack!.maneuver!.slam).toBeUndefined()
+    // Wayne takes Mounted, trapping Roy's left arm, which takes no hand.
+    const mounted = { type: 'grip', row: 'G2', pin: 'left', drop: [] }
+    expect(await act('player', 'grip-hero', HERO, mounted)).toMatchObject({ ok: true })
+    for (const uid of ['player', 'gm']) {
+      const { state } = await readFight(as(uid))
+      expect(state.pairs).toEqual([expect.objectContaining({ kind: 'ground', holderKey: HERO, heldKey: ROY, level: 4, row: 'G2', holderHands: [], pinned: ['left'] })])
+      expect(state.combatants.find((entry) => entry.key === HERO)).toMatchObject({ grounded: true })
+    }
+    // The knife stays in Wayne's hand: Mounted takes no hand.
+    expect(await handsOf('player')).toEqual(['knife'])
+    // Round 2: neither can Stand while the hold lasts.
+    expect(await act('gm', 'continue', null, { type: 'continue' })).toMatchObject({ ok: true })
+    expect((await readFight(as('player'))).state).toMatchObject({ round: 2, phase: 'movement' })
+    expect(await act('player', 'stand-hero', HERO, { type: 'move', choice: 'stand', pickup: null })).toMatchObject({ ok: false, reason: 'Wayne is on top of Roy Carver: Release or let them escape to get up.' })
+    expect(await act('gm', 'stand-roy', null, { type: 'npcMovement', choices: { [ROY]: { choice: 'stand', pickup: null } } })).toMatchObject({ ok: false, reason: 'Roy Carver is pinned under Wayne: no Movement until free.' })
+  })
+
+  it('lands GC3 on Roy\'s sheet once as the round ends, with the hold still on and Roy unconscious under it', async () => {
+    await royDown()
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore()
+      const { state } = (await getDoc(ref(db, `combats/${FIGHT}`))).data() as CombatFight
+      const choke = { id: 'pair-choke', kind: 'ground', holderKey: HERO, heldKey: ROY, level: 6, row: 'G4', holderHands: ['left', 'right'], pinned: [], choke: { started: 0, due: 1, roll: 1 } }
+      const combatants = state.combatants.map((entry) => (entry.key === HERO ? { ...entry, grounded: true } : entry))
+      await updateDoc(ref(db, `combats/${FIGHT}`), { 'state.pairs': [choke], 'state.combatants': combatants })
+      // Both of Wayne's hands are on the choke: the knife waits on his belt.
+      await updateDoc(ref(db, 'characters/hero'), { 'lubec.gear.items': [] })
+    })
+    await toWayneTurn({ targetKey: ROY, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'tighten', defense: null }, { targetKey: HERO, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'breakFree', defense: null })
+    // Wayne's Tighten misses, and so does Roy's Break Free: the round ends with the choke still on.
+    const tighten = { targetKey: ROY, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'tighten', defense: null }
+    expect((await seeded('player', 'roll-hero', HERO, { type: 'roll', aim: tighten }, { attack: [between(90, 99)] })).outcome).toMatchObject({ ok: true })
+    expect(await act('gm', 'continue-hero', null, { type: 'continue' })).toMatchObject({ ok: true })
+    const missed = await seeded('gm', 'roll-roy', ROY, { type: 'roll', aim: { targetKey: HERO, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'breakFree', defense: null } }, { attack: [between(90, 99)] })
+    expect(missed.outcome).toMatchObject({ ok: true })
+    expect(await act('gm', 'continue', null, { type: 'continue' })).toMatchObject({ ok: true })
+    const ended = (await readFight(as('player'))).state
+    expect(ended.round).toBe(2)
+    expect(ended.pairs).toEqual([expect.objectContaining({ id: 'pair-choke', choke: { started: 0, due: 1, roll: 1, landed: 1 } })])
+    expect(ended.combatants.find((entry) => entry.key === ROY)).toMatchObject({ unconscious: true })
+    await drainCombatWounds(as('gm'), { ...scope, fightId: FIGHT }, 'gm')
+    const roy = (await getDoc(ref(as('gm'), 'npcSheets/roy'))).data()!.lubec
+    expect((roy.effects as { name: string }[]).map((effect) => effect.name).sort()).toEqual(['Knocked down', 'Knocked unconscious'])
+    // Serious, +1 Trauma, and the 1d5 Minimum Stress on top of the starting 2.
+    expect(roy.counters.trauma).toBe(1)
+    expect(roy.counters.minimumStress).toBeGreaterThan(2)
+    // Reloaded, the choke has landed once and does not land again.
+    expect(await act('gm', 'refresh-after', null, { type: 'refresh' })).toMatchObject({ ok: true })
+    expect((await readFight(as('gm'))).state.woundOutbox).toEqual([])
+  })
+})

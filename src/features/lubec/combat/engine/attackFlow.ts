@@ -8,6 +8,7 @@ import { readDodgeballRow } from './attackRow'
 import { readTableRow } from './attackTableRow'
 import { settleCombatAttack } from './settlement'
 import { toContest } from './maneuvers'
+import { isDown } from './grounded'
 import type { CombatAttack, CombatAttackOutcome, CombatFight, CombatFrozenAim, CombatImpact, CombatLanding, CombatState } from './types'
 
 export const tens = (value: number): number => Math.floor(value / 10)
@@ -37,7 +38,8 @@ export const stepRequest = (combatantKey: string, action: CombatPendingAction['a
 export function toLocation(state: CombatState, attack: CombatAttack, net: number, entropy: CombatEntropy): CombatState {
   // A maneuver lands nowhere: what Quality is left goes to its Strength contest (R3.2).
   if (attack.frozen!.choice.maneuver) return toContest(state, attack, net)
-  const targetDown = state.combatants.find((entry) => entry.key === attack.aim!.targetKey)?.prone === true
+  const struck = state.combatants.find((entry) => entry.key === attack.aim!.targetKey)
+  const targetDown = struck ? isDown(struck) : false
   const landing = rollLanding(attack.frozen!, entropy, targetDown)
   return { ...state, attack: { ...attack, step: 'location', net, landing }, pendingActions: stepRequest(attack.attackerKey, 'location') }
 }

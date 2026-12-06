@@ -1,3 +1,4 @@
+import { ChokeSwitch } from './ChokeSwitch'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CombatCalled } from '../engine/combatModes'
 import { sheetPayload } from '../../../character/characterStore/sheetIntentionEdits'
@@ -181,6 +182,7 @@ function WindowBody(body: BodyProps) {
   return (
     <>
       <AttackTrail attacker={body.attacker} target={model.target ? lubecCombatantFace(model.target).name : null} notices={attackNotices({ state: body.state, attacker: body.attacker, attack: body.attack, gone, gm: body.gm, reach: model.reach, refusal, aimRefusal: model.refusal, targetKey: draft.targetKey })} />
+      {declared ? <ChokeSwitch state={body.state} attack={body.attack} attacker={body.attacker} commands={body.commands} /> : null}
       <WindowChoices body={body} draft={draft} setDraft={setDraft} model={model} />
       <ChooseAgain body={body} gone={gone} refuse={refuse} />
       <WindowRange body={body} model={model} refuse={refuse} />

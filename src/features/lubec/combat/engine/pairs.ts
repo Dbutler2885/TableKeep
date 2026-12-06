@@ -8,6 +8,7 @@ import type { LubecModeSource } from '../../../ruleSets/lubec/rollModes'
 import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
 import type { CombatLog } from './combatFeedback'
 import { HANDS, holdRow, holdWords } from './holdRows'
+import { isDown } from './grounded'
 import { combatHands, type CombatInputRound } from './inputModifiers'
 import { combatIncapacity } from './inputs'
 import type { CombatAim, CombatHand, Combatant, CombatMovementChoice, CombatPair, CombatState } from './types'
@@ -83,14 +84,17 @@ export function pairWeaponRefusal(choice: Pick<LubecAttackChoice, 'id' | 'ranged
   return `The ${item.name} can be used in a hold only once the GM records it as short.`
 }
 
-const MANEUVER_ROLES: Readonly<Record<string, CombatRole | null>> = { disarm: null, clinch: null, tighten: 'holder', release: 'holder', breakFree: 'held' }
+const MANEUVER_ROLES: Readonly<Record<string, CombatRole | null>> = { disarm: null, clinch: null, pinMount: null, tighten: 'holder', release: 'holder', breakFree: 'held' }
+
+/** The maneuvers that start a new hold: never with someone already in one (R4.1). */
+export const STARTS_HOLD: ReadonlySet<string> = new Set(['clinch', 'pinMount'])
 
 /** Takedowns: tried unpaired, or from either side of a Clinch at the partner (R4.2, R4.3). */
 const TAKEDOWNS: ReadonlySet<string> = new Set(['tripThrow'])
 
 /** Why this fighter cannot take this opponent down from where they stand, or null when they can. */
 function takedownRefusal(state: CombatState, attacker: Combatant, target: Combatant | undefined): string | null {
-  if (target?.prone) return `${target.name} is already on the ground.`
+  if (target && isDown(target)) return `${target.name} is already on the ground.`
   const pair = pairOf(state, attacker.key)
   if (!pair) return null
   if (pair.kind !== 'clinch') return `${attacker.name} is on the ground in a hold: no Trip / Throw from there.`
@@ -109,8 +113,10 @@ function maneuverRefusal(state: CombatState, attacker: Combatant, aim: CombatAim
   if (TAKEDOWNS.has(maneuver)) return takedownRefusal(state, attacker, target)
   if (wanted === null) {
     if (pair) return `${attacker.name} is in a hold: ${role === 'holder' ? 'Tighten, Release or Attack' : 'Break Free or Attack'}.`
-    if (maneuver === 'clinch' && target && pairOf(state, target.key)) return `${target.name} is already in a hold.`
-    if (maneuver === 'clinch' && target?.prone) return `${target.name} is on the ground: Clinch is for a standing opponent.`
+    if (STARTS_HOLD.has(maneuver) && target && pairOf(state, target.key)) return `${target.name} is already in a hold.`
+    if (maneuver === 'clinch' && target && isDown(target)) return `${target.name} is on the ground: Clinch is for a standing opponent.`
+    if (maneuver === 'pinMount' && target && !isDown(target)) return `${target.name} is standing: Pin / Mount is for an opponent already down.`
+    if (maneuver === 'pinMount' && isDown(attacker)) return `${attacker.name} is on the ground: Pin / Mount starts from standing.`
     return null
   }
   if (!pair) return wanted === 'holder' ? `${attacker.name} is not holding anyone.` : `${attacker.name} is not held.`
@@ -139,10 +145,11 @@ export function holdRefusal(state: CombatState, attacker: Combatant, aim: Combat
   return pairAttackRefusal(state, attacker, choice, aim.weaponItemId === LUBEC_FISTICUFFS_ID ? null : item)
 }
 
-/** Full Defense belongs to the holder's menu and to anyone unheld; the held fighter's menu has none (R4.2). */
+/** Full Defense belongs to the holder's or Top's menu and to anyone unheld; Held's and Bottom's menus have none (R4.2, R4.4). */
 export function fullDefenseRefusal(state: CombatState, defender: Combatant): string | null {
   const pair = pairOf(state, defender.key)
-  return pair && roleIn(pair, defender.key) === 'held' ? `${defender.name} is held: Break Free or Attack.` : null
+  if (!pair || roleIn(pair, defender.key) !== 'held') return null
+  return `${defender.name} is ${pair.kind === 'ground' ? 'pinned' : 'held'}: Break Free or Attack.`
 }
 
 /** A new grab with one free usable hand rolls its Handle at Disadvantage; with none it cannot be tried (R2.3). */
@@ -159,10 +166,11 @@ export function outsidePair(state: CombatState, attackerKey: string, targetKey: 
 /** Clinch Hold Level 3 and up puts Held between an outsider and the Holder: every row from Arm tied up on (R5.1). */
 export const shieldsHolder = (pair: CombatPair): boolean => pair.kind === 'clinch' && pair.level >= 3
 
-/** The modes striking into a hold sets: Advantage at Held, Disadvantage at a Holder behind a Human Shield (R5.1). */
+/** The modes striking into a hold sets: Advantage at Held or either Ground role, Disadvantage at a Holder behind a Human Shield (R5.1). */
 function outsiderSources(state: CombatState, attackerKey: string, targetKey: string): LubecModeSource[] {
   const pair = outsidePair(state, attackerKey, targetKey)
   if (!pair) return []
+  if (pair.kind === 'ground') return [{ id: 'into-a-hold', name: `${nameIn(state, targetKey)} is grappling on the ground`, mode: 'advantage' }]
   if (roleIn(pair, targetKey) === 'held') return [{ id: 'into-a-hold', name: `${nameIn(state, targetKey)} is held`, mode: 'advantage' }]
   if (shieldsHolder(pair)) return [{ id: 'human-shield', name: `Human Shield: ${nameIn(state, pair.heldKey)} is in the way`, mode: 'disadvantage' }]
   return []
@@ -171,12 +179,18 @@ function outsiderSources(state: CombatState, attackerKey: string, targetKey: str
 /** The fixed modes a hold sets on an attack roll's Handle: the attacker's own hold, then the target's (R2.3, R4.2, R5.1). */
 export function holdAttackSources(state: CombatState, attackerKey: string, targetKey: string, choice: LubecAttackChoice, free: number): LubecModeSource[] {
   const outside = outsiderSources(state, attackerKey, targetKey)
-  if (choice.maneuver === 'clinch' && free === 1) return [{ id: 'one-hand-grab', name: 'Grabbing with one free hand', mode: 'disadvantage' }, ...outside]
+  const grab = choice.maneuver && STARTS_HOLD.has(choice.maneuver) && free === 1 ? [{ id: 'one-hand-grab', name: 'Grabbing with one free hand', mode: 'disadvantage' as const }] : []
+  // Pin / Mount from standing: the attacker's Handle at Advantage (R4.4).
+  if (choice.maneuver === 'pinMount') return [...grab, { id: 'pin-mount', name: 'Pinning an opponent who is down', mode: 'advantage' }, ...outside]
+  if (choice.maneuver === 'clinch') return [...grab, ...outside]
   if (choice.maneuver && TAKEDOWNS.has(choice.maneuver)) return [...takedownGripSources(state, attackerKey, targetKey), ...outside]
   if (choice.maneuver) return outside
   const pair = pairOf(state, attackerKey)
   if (!pair) return outside
-  return [{ id: 'in-a-hold', name: roleIn(pair, attackerKey) === 'holder' ? 'Attacking while holding' : 'Attacking while held', mode: 'disadvantage' }, ...outside]
+  // Top attacks at Advantage, as G1, G2 and G5 say; Clinch roles and Bottom attack at Disadvantage (R4.2, R4.4).
+  if (pair.kind === 'ground' && roleIn(pair, attackerKey) === 'holder') return [{ id: 'on-top', name: 'Attacking from on top', mode: 'advantage' }, ...outside]
+  const words = pair.kind === 'ground' ? 'Attacking from underneath' : roleIn(pair, attackerKey) === 'holder' ? 'Attacking while holding' : 'Attacking while held'
+  return [{ id: 'in-a-hold', name: words, mode: 'disadvantage' }, ...outside]
 }
 
 /**
@@ -187,7 +201,12 @@ export function outsiderLineRefusal(state: CombatState, defenderKey: string, att
   const pair = pairOf(state, defenderKey)
   if (!pair || partnerIn(pair, defenderKey) === attackerKey) return null
   if (pair.kind === 'clinch' && roleIn(pair, defenderKey) === 'held') return null
-  return `${nameIn(state, defenderKey)} is holding ${nameIn(state, pair.heldKey)}: no Defense against anyone else.`
+  const name = nameIn(state, defenderKey)
+  if (pair.kind === 'ground') {
+    const where = roleIn(pair, defenderKey) === 'holder' ? `on top of ${nameIn(state, pair.heldKey)}` : `pinned under ${nameIn(state, pair.holderKey)}`
+    return `${name} is ${where}: no Defense against anyone else.`
+  }
+  return `${name} is holding ${nameIn(state, pair.heldKey)}: no Defense against anyone else.`
 }
 
 /** From Clinch Hold Level 5, the Holder's takedown of the partner rolls Handle at Advantage (C3, C4). */
@@ -197,9 +216,12 @@ function takedownGripSources(state: CombatState, attackerKey: string, targetKey:
   return [{ id: 'takedown-grip', name: `Takedown from the ${holdRow(pair.row).label}`, mode: 'advantage' }]
 }
 
-/** The fixed modes on the resisting side's Strength: a Trip / Throw's target resists at Advantage (R4.3). */
+/** The fixed modes on the resisting side's Strength: a Trip / Throw's target at Advantage, a Pin / Mount's at Disadvantage (R4.3, R4.4). */
 export function resistSources(attack: { frozen?: { choice: Pick<LubecAttackChoice, 'maneuver'> } | null }): LubecModeSource[] {
-  return attack.frozen?.choice.maneuver === 'tripThrow' ? [{ id: 'trip-throw', name: 'Resisting a Trip / Throw', mode: 'advantage' }] : []
+  const maneuver = attack.frozen?.choice.maneuver
+  if (maneuver === 'tripThrow') return [{ id: 'trip-throw', name: 'Resisting a Trip / Throw', mode: 'advantage' }]
+  if (maneuver === 'pinMount') return [{ id: 'pin-mount', name: 'Resisting a Pin / Mount from the ground', mode: 'disadvantage' }]
+  return []
 }
 
 /** The fixed modes a hold sets on a maneuver's Strength roll: Break Free from a Crushing lock is at Disadvantage (C4). */
@@ -217,7 +239,7 @@ function endReason(state: CombatState, pair: CombatPair): string | null {
   for (const fighter of [holder, held]) if (fighter.outReason !== null) return `${fighter.name} is Out`
   const incapacity = combatIncapacity(holder)
   if (incapacity) return `${holder.name} is ${incapacity}`
-  if (pair.kind === 'clinch') for (const fighter of [holder, held]) if (fighter.prone) return `${fighter.name} is down`
+  if (pair.kind === 'clinch') for (const fighter of [holder, held]) if (isDown(fighter)) return `${fighter.name} is down`
   const lost = pair.holderHands.find((hand) => holder.handsOut?.includes(hand))
   if (lost) return `${holder.name}'s ${lost} hand is out of use`
   return null
@@ -233,12 +255,21 @@ export function settlePairs(state: CombatState): { state: CombatState; logs: Com
   return { state: { ...state, pairs: pairs.filter((pair) => !ended.some((entry) => entry.pair.id === pair.id)) }, logs }
 }
 
+const ROLE_WORDS: Readonly<Record<CombatPair['kind'], Readonly<Record<CombatRole, string>>>> = {
+  clinch: { holder: 'Holding', held: 'Held by' },
+  ground: { holder: 'On top of', held: 'Pinned under' },
+}
+
+/** A choke's countdown, read off its pair: " · choke due at the end of round 4", or " · choked out" once GC3 has landed. */
+const chokeStatus = (pair: CombatPair): string =>
+  (!pair.choke ? '' : pair.choke.landed !== undefined ? ' · choked out' : ` · choke due at the end of round ${pair.choke.due}`)
+
 /** A hold as the table reads it, from one side: "Holding Roy · Clinch 4 · Arm tied up (left arm pinned)". */
 export function holdStatus(state: CombatState, key: string): string | null {
   const pair = pairOf(state, key)
   if (!pair) return null
   const partner = nameIn(state, partnerIn(pair, key))
-  return `${roleIn(pair, key) === 'holder' ? 'Holding' : 'Held by'} ${partner} · ${holdWords(pair)}`
+  return `${ROLE_WORDS[pair.kind][roleIn(pair, key)]} ${partner} · ${holdWords(pair)}${chokeStatus(pair)}`
 }
 
 /** What this fighter's role and row leave them to choose, in the words of the menus (R4.2, R6.3). */
@@ -247,18 +278,32 @@ export function holdChoices(state: CombatState, key: string): string | null {
   if (!pair) return null
   const row = holdRow(pair.row)
   if (roleIn(pair, key) === 'holder') {
-    return row.holderAttacks ? 'Tighten, Release, Full Defense, or Attack at Disadvantage with a free hand.' : `Tighten, Release or Full Defense: the ${row.label} takes both hands.`
+    const attack = pair.kind === 'ground' ? 'Attack at Advantage' : 'Attack at Disadvantage'
+    return row.holderAttacks ? `Tighten, Release, Full Defense, or ${attack} with a free hand.` : `Tighten, Release or Full Defense: the ${row.label} takes both hands.`
   }
   if (pair.pinned.length === 2) return 'Both arms are pinned: Break Free is the only choice.'
-  return `Break Free, or Attack at Disadvantage with a ${pair.pinned.length ? 'free arm' : 'free hand'}. No Full Defense while held.`
+  return `Break Free, or Attack at Disadvantage with a ${pair.pinned.length ? 'free arm' : 'free hand'}. No Full Defense while ${pair.kind === 'ground' ? 'pinned' : 'held'}.`
 }
 
 /** The Movement choices a hold forbids: a Clinch Held cannot Run, move evasively, Stand or Leave (R2.1). */
 export const HELD_FORBIDS: readonly CombatMovementChoice[] = ['run', 'evade', 'stand', 'leave']
 
+/** On the ground in a hold, both roles stay down: Bottom cannot Move at all, and Top leaves only by settling the hold (R2.1). */
+const GROUND_FORBIDS: Readonly<Record<CombatRole, readonly CombatMovementChoice[]>> = {
+  held: ['run', 'evade', 'stand', 'leave', 'pickup'],
+  holder: ['run', 'evade', 'stand', 'leave'],
+}
+
 /** Why this Movement choice is not open to this fighter in their hold, or null. */
 export function holdMovementRefusal(state: CombatState, key: string, choice: CombatMovementChoice): string | null {
   const pair = pairOf(state, key)
-  if (!pair || roleIn(pair, key) !== 'held' || !HELD_FORBIDS.includes(choice)) return null
+  if (!pair) return null
+  const role = roleIn(pair, key)
+  if (pair.kind === 'ground') {
+    if (!GROUND_FORBIDS[role].includes(choice)) return null
+    if (role === 'held') return `${nameIn(state, key)} is pinned under ${nameIn(state, pair.holderKey)}: no Movement until free.`
+    return `${nameIn(state, key)} is on top of ${nameIn(state, pair.heldKey)}: Release or let them escape to get up.`
+  }
+  if (role !== 'held' || !HELD_FORBIDS.includes(choice)) return null
   return `${nameIn(state, key)} is held by ${nameIn(state, pair.holderKey)}: no Run, Evasive Movement, Stand or Leave until free.`
 }

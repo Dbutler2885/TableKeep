@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { holdWords, rowsAt, type CombatHoldRow } from '../engine/holdRows'
+import { holdingWords, holdRowWords, holdWords, rowsAt } from '../engine/holdRows'
 import type { CombatHand, CombatPair, CombatState } from '../engine/types'
 import type { AttackAct } from './attackCommands'
 import { Refusal } from './ResultSteps'
@@ -16,10 +16,6 @@ const ARMS: readonly { hand: CombatHand; label: string }[] = [{ hand: 'left', la
 
 const nameOf = (state: CombatState, key: string): string => state.combatants.find((entry) => entry.key === key)?.name ?? 'someone'
 
-/** "Both hands · pins both arms": what a row takes. */
-const rowWords = (row: CombatHoldRow): string =>
-  [row.holderHands === 2 ? 'Both hands' : 'One hand', ...(row.pins === 2 ? ['pins both arms'] : row.pins === 1 ? ['ties up one arm'] : [])].join(' · ')
-
 /** A whole Hold Level from 1 to 99, or the last good one. */
 const levelOf = (raw: string, last: number): number => {
   const value = Number(raw)
@@ -35,22 +31,23 @@ function HoldFix({ state, pair, onAdjust }: { state: CombatState; pair: CombatPa
   const [pin, setPin] = useState<CombatHand | null>(pair.pinned.length === 1 ? pair.pinned[0] : null)
   const asksArm = row?.pins === 1
   const held = nameOf(state, pair.heldKey)
+  const armWords = `Which of ${held}'s arms is ${pair.kind === 'ground' ? 'trapped' : 'tied up'}`
   const set = () => act.run(() => onAdjust(pair.id, { level, row: row!.id, ...(asksArm && pin ? { pin } : {}) }))
   return (
     <div className="hold-fix grip-pick">
-      <p className="hold-now"><b>{nameOf(state, pair.holderKey)} holding {held}</b> · {holdWords(pair)}</p>
+      <p className="hold-now"><b>{nameOf(state, pair.holderKey)} {holdingWords(pair.kind)} {held}</b> · {holdWords(pair)}</p>
       <label className="hold-level"><span className="label">Hold Level</span><input type="number" inputMode="numeric" min={1} max={99} value={level} disabled={act.busy} onChange={(event) => setLevel(levelOf(event.target.value, level))} /></label>
       <div className="modes" role="radiogroup" aria-label={`The hold at Hold Level ${level}`}>
         {rows.map((entry) => (
           <button className="mode" type="button" role="radio" key={entry.id} aria-checked={row?.id === entry.id} disabled={act.busy} onClick={() => setPicked(entry.id)}>
-            <b>{entry.label}</b><small>{rowWords(entry)}</small>
+            <b>{entry.label}</b><small>{holdRowWords(entry)}</small>
           </button>
         ))}
       </div>
       {asksArm ? (
         <>
-          <span className="label">Which of {held}&apos;s arms is tied up</span>
-          <div className="modes arms" role="radiogroup" aria-label={`Which of ${held}'s arms is tied up`}>
+          <span className="label">{armWords}</span>
+          <div className="modes arms" role="radiogroup" aria-label={armWords}>
             {ARMS.map((arm) => <button className="mode" type="button" role="radio" key={arm.hand} aria-checked={pin === arm.hand} disabled={act.busy} onClick={() => setPin(arm.hand)}><b>{arm.label}</b></button>)}
           </div>
         </>

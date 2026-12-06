@@ -1,9 +1,11 @@
 import type { CombatHand, CombatPair, CombatPairKind } from './types'
 
-// The reviewed Clinch Table (spec "Clinch Table"). A row is read from the
-// current Hold Level; at 3-4 the Holder picks Arm tied up (C2a, pinning one of
-// Held's arms) or Headlock (C2b). A row's stable id is the mechanical contract;
-// its label is the table's working wording.
+// The reviewed Clinch Table and Ground Control Table (spec "Clinch Table",
+// "Ground Control Table"). A row is read from the current Hold Level; at Clinch
+// 3-4 the Holder picks Arm tied up (C2a, pinning one of Held's arms) or Headlock
+// (C2b), and at Ground 7+ Top picks the free-hand mode (G5) or the choke (G5c).
+// A row's stable id is the mechanical contract; its label is the table's
+// working wording.
 
 export type CombatHoldRow = {
   id: string
@@ -12,14 +14,16 @@ export type CombatHoldRow = {
   /** The band of Hold Levels it is read from; null top for open-ended. */
   min: number
   max: number | null
-  /** The holder's hands the hold occupies. */
-  holderHands: 1 | 2
+  /** The holder's hands the hold occupies: Mounted (G2) takes none. */
+  holderHands: 0 | 1 | 2
   /** How many of the held fighter's arms it pins; for 1 the holder chooses which. */
   pins: 0 | 1 | 2
   /** Whether the holder may Attack with a free hand while holding. */
   holderAttacks: boolean
   /** What else the row does, for the table. */
   effect: string
+  /** The row chokes Bottom: G4, and G5 in its choke mode. */
+  choke?: true
 }
 
 export const CLINCH_ROWS: readonly CombatHoldRow[] = [
@@ -30,7 +34,19 @@ export const CLINCH_ROWS: readonly CombatHoldRow[] = [
   { id: 'C4', kind: 'clinch', label: 'Crushing lock', min: 7, max: null, holderHands: 2, pins: 2, holderAttacks: false, effect: "Human Shield and Takedown Handle at Advantage. Held's Break Free Strength at Disadvantage." },
 ]
 
-const ALL_ROWS = CLINCH_ROWS
+export const GROUND_ROWS: readonly CombatHoldRow[] = [
+  { id: 'G1', kind: 'ground', label: 'Scramble on top', min: 1, max: 2, holderHands: 1, pins: 0, holderAttacks: true, effect: 'Top can Attack at Advantage.' },
+  { id: 'G2', kind: 'ground', label: 'Mounted', min: 3, max: 4, holderHands: 0, pins: 1, holderAttacks: true, effect: 'Top can Attack at Advantage. One of Bottom\'s arms is trapped under a knee.' },
+  { id: 'G3', kind: 'ground', label: 'Full pin', min: 5, max: 5, holderHands: 2, pins: 2, holderAttacks: false, effect: 'No choke.' },
+  { id: 'G4', kind: 'ground', label: 'Chokehold', min: 6, max: 6, holderHands: 2, pins: 0, holderAttacks: false, effect: 'Choke is active.', choke: true },
+  { id: 'G5', kind: 'ground', label: 'Total lockdown', min: 7, max: null, holderHands: 1, pins: 2, holderAttacks: true, effect: 'Top can Attack at Advantage with the free hand, or choose to choke instead.' },
+  { id: 'G5c', kind: 'ground', label: 'Total lockdown, choking', min: 7, max: null, holderHands: 2, pins: 2, holderAttacks: false, effect: 'Choke is active. Both of Top\'s hands are on it.', choke: true },
+]
+
+const ALL_ROWS = [...CLINCH_ROWS, ...GROUND_ROWS]
+
+/** The rows of one kind of hold, weakest first. */
+export const rowsOf = (kind: CombatPairKind): readonly CombatHoldRow[] => (kind === 'clinch' ? CLINCH_ROWS : GROUND_ROWS)
 
 export function holdRow(id: string): CombatHoldRow {
   const row = ALL_ROWS.find((entry) => entry.id === id)
@@ -44,7 +60,7 @@ const inBand = (row: CombatHoldRow, level: number) => level >= row.min && (row.m
 export const rowsAt = (kind: CombatPairKind, level: number): CombatHoldRow[] =>
   ALL_ROWS.filter((row) => row.kind === kind && inBand(row, level))
 
-/** A row's band, as one number per tier (1 for C1, 2 for both C2 variants...), so variants compare equal. */
+/** A row's band, as one number per tier (C2a and C2b, G5 and G5c share theirs), so variants compare equal. */
 export const tierOf = (row: CombatHoldRow): number => row.min
 
 /** The Hold Level a chosen row records when it is weaker than the level rolled: the top of its band, never above what was rolled. */
@@ -53,9 +69,20 @@ export const levelFor = (row: CombatHoldRow, rolled: number): number => (row.max
 /** "Clinch 4 · Arm tied up (left arm pinned)". */
 export function holdWords(pair: Pick<CombatPair, 'kind' | 'level' | 'row' | 'pinned'>): string {
   const row = holdRow(pair.row)
-  const pinned = row.pins === 1 && pair.pinned[0] ? ` (${pair.pinned[0]} arm pinned)` : ''
+  const pinned = row.pins === 1 && pair.pinned[0] ? ` (${pair.pinned[0]} arm ${pair.kind === 'ground' ? 'trapped' : 'pinned'})` : ''
   return `${pair.kind === 'clinch' ? 'Clinch' : 'Ground'} ${pair.level} · ${row.label}${pinned}`
 }
+
+const HANDS_WORDS = ['No hands', 'One hand', 'Both hands'] as const
+
+/** "Both hands · chokes", "No hands · traps one arm": what a row takes, in the table's terms. */
+export function holdRowWords(row: CombatHoldRow): string {
+  const pins = row.pins === 2 ? ['pins both arms'] : row.pins === 1 ? [row.kind === 'ground' ? 'traps one arm' : 'ties up one arm'] : []
+  return [HANDS_WORDS[row.holderHands], ...(row.choke ? ['chokes'] : []), ...pins].join(' · ')
+}
+
+/** "Holding" a Clinch's Held, "on top of" a Ground hold's Bottom. */
+export const holdingWords = (kind: CombatPairKind): string => (kind === 'ground' ? 'on top of' : 'holding')
 
 export const OTHER_HAND: Readonly<Record<CombatHand, CombatHand>> = { left: 'right', right: 'left' }
 export const HANDS: readonly CombatHand[] = ['left', 'right']

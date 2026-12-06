@@ -156,7 +156,7 @@ export function MoveWindow({ state, combatant, sheet, commands, named }: MovePro
   const run = useCombatRun()
   const live = !combatant.movement
   const shown = shownChoice(combatant, draft)
-  const down = Boolean(sheet && downCards(sheet, null).length)
+  const down = combatant.grounded === true || Boolean(sheet && downCards(sheet, null).length)
   return (
     <CombatWindow title="Movement" stepper={<PhaseStepper state={state} />} foot={<MoveFoot combatant={combatant} draft={draft} run={run} onConfirm={() => run.run(() => commands.move(combatant.key, pickOf(draft)))} />}>
       <CombatRefusal refusal={run.refusal} />

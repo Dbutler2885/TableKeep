@@ -89,6 +89,12 @@ const TONES: Readonly<Record<string, string>> = { succeeded: 'ok', failed: 'bad'
 const levelBefore = (state: CombatState, attack: CombatAttack): number | null =>
   attack.maneuver?.hold?.before ?? pairOf(state, attack.attackerKey)?.level ?? null
 
+/** Where a Break Free ends the hold: a Clinch at 0, a Ground hold at 0 with Escape or Reverse below it. */
+function breakFreeEnds(state: CombatState, attack: CombatAttack): string {
+  const kind = attack.maneuver?.hold?.kind ?? attack.maneuver?.grip?.kind ?? pairOf(state, attack.attackerKey)?.kind ?? 'clinch'
+  return kind === 'ground' ? 'at 0 both are down and unheld, and below 0 they Escape or Reverse.' : 'at 0 the Clinch ends.'
+}
+
 /** What Impact does, by maneuver, in one line over the rolls. */
 function contestWhy(state: CombatState, attack: CombatAttack): string {
   const attacker = nameOf(state, attack.attackerKey)
@@ -96,8 +102,9 @@ function contestWhy(state: CombatState, attack: CombatAttack): string {
   const level = levelBefore(state, attack)
   switch (attack.frozen!.choice.maneuver) {
     case 'clinch': return `Impact 1 or more gets ${attacker} a hold on ${target}, at that Hold Level.`
+    case 'pinMount': return `Impact 1 or more pins ${target} under ${attacker} on the ground, at that Hold Level. No Slam.`
     case 'tighten': return `Impact 1 or more adds to the Hold Level${level === null ? '' : ` of ${level}`}; anything less leaves the hold as it is.`
-    case 'breakFree': return `${attacker}'s Impact comes off the Hold Level${level === null ? '' : ` of ${level}`}; at 0 the Clinch ends. ${target} rolls nothing.`
+    case 'breakFree': return `${attacker}'s Impact comes off the Hold Level${level === null ? '' : ` of ${level}`}; ${breakFreeEnds(state, attack)} ${target} rolls nothing.`
     default: return `Impact 1 or more knocks ${theStack(disarmItemName(state, attack))} out of ${target}'s hands, onto the Floor.`
   }
 }

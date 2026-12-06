@@ -8,6 +8,7 @@ import { combatFightingTraining } from '../engine/attackMath'
 import { evasionFor } from '../engine/evasion'
 import { isRoundAttack } from '../engine/roundAttacks'
 import { combatPosture, postureAllowsAny, postureRefusal, type CombatPosture } from '../engine/posture'
+import { isDown } from '../engine/grounded'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
 import type { LubecAttackRefusal } from '../../fight/lubecFightRequest'
 import { lubecFightAttacks, lubecUsableAttacks } from '../../fight/lubecFightWeapons'
@@ -17,7 +18,7 @@ import { attackSegments, completeAim, sameAim, type AttackDraft, type AttackSegm
 import { combatFightCombatant, type CombatRosterRecords } from './combatFightCombatants'
 import { lubecHandLimits, type LubecHandLimits } from '../../../ruleSets/lubec/handLimits'
 import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
-import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal, outsiderLineRefusal } from '../engine/pairs'
+import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal, outsiderLineRefusal, STARTS_HOLD } from '../engine/pairs'
 
 export type AttackReading = { handle: number; skill: CombatAttackSkill | null; total: number; ranged: boolean; choice?: LubecAttackChoice }
 
@@ -89,8 +90,9 @@ const readable = (entry: LubecCombatant | null): entry is LubecCombatant => entr
 /** A target's posture: from their sheet when this viewer reads it, otherwise from what the fight publishes. */
 function targetPosture(state: CombatState, target: LubecCombatant, context: { fightId: string; round: number }): CombatPosture {
   const theirs = lubecCombatantRecord(target)?.lubec
-  if (theirs) return combatPosture(theirs, context)
-  return state.combatants.find((entry) => entry.key === lubecCombatantKey(target))?.prone ? 'prone' : 'standing'
+  const fighter = state.combatants.find((entry) => entry.key === lubecCombatantKey(target))
+  if (theirs) return combatPosture(theirs, context, fighter)
+  return fighter && isDown(fighter) ? 'prone' : 'standing'
 }
 
 /** Every use the sheet has in hand now, Fisticuffs included; kicks only where `mayKick` says so. */
@@ -98,8 +100,8 @@ const usable = (sheet: LubecCharacterSheet, mayKick: boolean): LubecAttackChoice
   lubecUsableAttacks(sheet.gear, mayKick, lubecHandLimits(sheet.effects))
 
 /** The opponents this attacker can attack with something in hand, from their posture and the target's; Defense still names any opponent. */
-export function postureTargets(state: CombatState, targets: readonly LubecCombatant[], sheet: LubecCharacterSheet, context: { fightId: string; round: number }): LubecCombatant[] {
-  const mine = combatPosture(sheet, context)
+export function postureTargets(state: CombatState, attacker: Combatant, targets: readonly LubecCombatant[], sheet: LubecCharacterSheet, context: { fightId: string; round: number }): LubecCombatant[] {
+  const mine = combatPosture(sheet, context, attacker)
   return targets.filter((target) => {
     const theirs = targetPosture(state, target, context)
     return postureAllowsAny(mine, theirs, usable(sheet, combatFightingTraining(sheet) || theirs === 'prone'))
@@ -109,7 +111,7 @@ export function postureTargets(state: CombatState, targets: readonly LubecCombat
 /** The engine's posture rule for this attacker and target, as the picker asks it of each use. */
 export function postureRefuser(state: CombatState, attacker: Combatant, sheet: LubecCharacterSheet, target: LubecCombatant | null, context: { fightId: string; round: number }): LubecAttackRefusal {
   if (!target) return () => null
-  const mine = { name: attacker.name, posture: combatPosture(sheet, context) }
+  const mine = { name: attacker.name, posture: combatPosture(sheet, context, attacker) }
   const theirs = { name: lubecCombatantName(state, target), posture: targetPosture(state, target, context) }
   return (attack) => {
     const words = postureRefusal(mine, theirs, attack)
@@ -131,7 +133,7 @@ export function holdRefuser(state: CombatState, attacker: Combatant, sheet: Lube
     const weapon = attack.maneuver ? LUBEC_MANEUVER_ID : weaponItemId ?? LUBEC_FISTICUFFS_ID
     const item = sheet.gear.items.find((entry) => entry.id === weapon) ?? null
     const words = holdRefusal(state, attacker, { targetKey, weaponItemId: weapon, attackId: attack.id, defense: null }, attack, item)
-      ?? (attack.maneuver === 'clinch' ? clinchHandsRefusal(attacker.name, freeHands(sheet.gear, hands).length) : null)
+      ?? (STARTS_HOLD.has(attack.maneuver ?? '') ? clinchHandsRefusal(attacker.name, freeHands(sheet.gear, hands).length) : null)
     return words ? { words, brief: HOLD_BRIEF } : null
   }
 }
@@ -164,7 +166,7 @@ export function attackWindowModel({ state, fightId, attack, attacker, roster, sh
   const held = heldAim(attack, aim)
   const context = { fightId, round: state.round }
   const opponents = combatOpponents(state, attacker)
-  const targets = postureTargets(state, opponents.map((entry) => combatFightCombatant(entry, roster)).filter(readable), sheet, context)
+  const targets = postureTargets(state, attacker, opponents.map((entry) => combatFightCombatant(entry, roster)).filter(readable), sheet, context)
   const target = windowTarget(targets, draft.targetKey)
   const targetDown = target !== null && targetPosture(state, target, context) === 'prone'
   const hands = combatFighterHands(state, attacker.key, sheet, context)

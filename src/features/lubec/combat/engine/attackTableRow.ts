@@ -176,7 +176,7 @@ function withWoundStages(state: CombatState, attack: CombatAttack, landing: Publ
 }
 
 /** The wound's countdowns, for the combat log at the end of the round each falls due, and its watch merged with any earlier one. */
-function withWoundSchedule(state: CombatState, wound: CombatWound, landing: PublicLanding): Pick<CombatState, 'roundWatch' | 'countdowns'> {
+export function withWoundSchedule(state: CombatState, wound: CombatWound, landing: PublicLanding): Pick<CombatState, 'roundWatch' | 'countdowns'> {
   const key = `${wound.target.kind}:${wound.target.sheetId}`
   const roundWatch = landing.watchThrough === null ? state.roundWatch : { ...state.roundWatch, [key]: Math.max(state.roundWatch?.[key] ?? 0, landing.watchThrough) }
   return { roundWatch, countdowns: [...(state.countdowns ?? []), ...landing.countdowns.map((countdown) => ({ key, ...countdown }))] }

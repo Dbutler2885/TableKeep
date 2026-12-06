@@ -90,7 +90,7 @@ function MovementRows({ roster, state, choices, onChoose, onActFor }: RowsProps)
     if (combatant.outReason !== null) return <OutRow key={combatant.key} combatant={combatant} />
     if (combatant.kind === 'character') return <PlayerRow key={combatant.key} combatant={combatant} onActFor={onActFor} />
     const sheet = movementSheetOf(combatant, roster)
-    const options = npcOptions(state, combatant.key, Boolean(sheet && downCards(sheet, null).length), sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT)
+    const options = npcOptions(state, combatant.key, combatant.grounded === true || Boolean(sheet && downCards(sheet, null).length), sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT)
     return <NpcRow key={combatant.key} combatant={combatant} options={options} value={choices[combatant.key] ?? 'stay'} onChoose={(value) => onChoose(combatant.key, value)} />
   }
   const npcs = state.combatants.filter((entry) => entry.kind === 'npc')

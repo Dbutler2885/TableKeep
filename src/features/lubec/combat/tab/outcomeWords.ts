@@ -31,12 +31,21 @@ const BANNERS: Readonly<Record<string, (words: Words) => Banner>> = {
   manual: (w) => ({ tone: '', title: 'The GM records this wound', text: `${tableName(w.attack.impact!.table)} table, ${locName(w.attack.landing!.part!).toLowerCase()}, Impact ${w.attack.impact!.total}.${lands(w)}` }),
 }
 
+/** A Break Free's headline: a Reversal, an escape from the ground, a Clinch broken, or a hold only loosened. */
+function breakFreeTitle(w: Words): string {
+  const { hold, grip } = w.attack.maneuver ?? {}
+  if (grip?.mode === 'reverse' && (hold?.level ?? 0) > 0) return `${w.attacker} reversed`
+  if ((hold?.level ?? 0) > 0) return 'Hold loosened'
+  return hold?.kind === 'ground' ? `${w.attacker} escaped` : `${w.attacker} broke free`
+}
+
 /** A maneuver's headline when it worked, by what it was. */
 function succeededTitle(w: Words): string {
   switch (w.attack.frozen!.choice.maneuver) {
     case 'clinch': return `Clinched: ${w.target}`
+    case 'pinMount': return `Pinned: ${w.target}`
     case 'tighten': return 'Hold tightened'
-    case 'breakFree': return (w.attack.maneuver?.hold?.level ?? 0) <= 0 ? `${w.attacker} broke free` : 'Hold loosened'
+    case 'breakFree': return breakFreeTitle(w)
     default: return `Disarmed: ${w.target}`
   }
 }
@@ -45,6 +54,7 @@ function succeededTitle(w: Words): string {
 function failedTitle(w: Words): string {
   switch (w.attack.frozen!.choice.maneuver) {
     case 'clinch': return `${w.target} slips free`
+    case 'pinMount': return `${w.target} squirms out`
     case 'tighten': return 'No tighter'
     case 'tripThrow': return `${w.target} keeps their feet`
     default: return `${w.target} keeps hold`
