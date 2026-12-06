@@ -27,7 +27,11 @@ export function outsiderNotice(state: CombatState, attacker: Combatant, targetKe
   const holder = combatantName(state, pair.holderKey)
   const held = state.combatants.find((entry) => entry.key === pair.heldKey)!
   if (pair.heldKey === targetKey) return notice('outsider', 'cool', 'status', `${held.name} is held by ${holder}.`, 'You roll at Advantage.')
-  if (!shieldsHolder(pair)) return null
+  return shieldsHolder(pair) ? shieldNotice(attacker, holder, held) : null
+}
+
+/** Human Shield: the Holder behind the one held, and where a miss lands when the one held is the attacker's opponent too. */
+function shieldNotice(attacker: Combatant, holder: string, held: Combatant): SlotNotice {
   const lands = combatOpponent(attacker, held) ? ` A missed strike hits ${held.name} at Quality 0.` : ''
   return notice('outsider', 'cool', 'status', `Human Shield: ${holder} is holding ${held.name}.`, `You roll at Disadvantage.${lands}`)
 }

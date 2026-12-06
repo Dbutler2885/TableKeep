@@ -51,8 +51,9 @@ export function requireAimItem(state: CombatState, aim: CombatAim) {
 export const heldBy = (combatant: Combatant, itemId: string) => combatant.held?.find((entry) => entry.itemId === itemId) ?? null
 
 /** A Disarm whose named thing has left the target's hands since it was declared. */
-export const disarmItemGone = (state: CombatState, aim: CombatAim): boolean =>
-  isManeuverAim(aim) && aim.attackId === 'disarm' && !heldBy(combatantOf(state, aim.targetKey), aim.targetItemId ?? '')
+export const disarmItemGone = (state: CombatState, aim: CombatAim): boolean => isDisarm(aim) && !heldBy(combatantOf(state, aim.targetKey), aim.targetItemId ?? '')
+
+const isDisarm = (aim: CombatAim): boolean => isManeuverAim(aim) && aim.attackId === 'disarm'
 
 /** One side's Strength: at or under it succeeds and adds the kept die's tens digit; two dice under a mode keep the better success. */
 export function rollContest(strength: number, mode: CombatMode, entropy: CombatEntropy, purpose: string): CombatContestSide {
@@ -164,6 +165,14 @@ type Settled = { state: CombatState; logs: CombatLog[]; sheets: NonNullable<Comb
 /** The Floor record is written whole into the fight; a parsed field left undefined has no place in it. */
 const storedRecord = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
+/** The drop of the named thing while it is still in the target's hands; null once it has gone. */
+function heldDropPlan(record: CombatSheet, itemId: string) {
+  return lubecHeld(record.sheet.gear).some((held) => held.itemId === itemId) ? lubecDropPlan(record.sheet.gear, itemId) : null
+}
+
+/** "3 × Dart", "the Knife". */
+const lostWords = (moved: { name: string; qty: number }): string => (moved.qty > 1 ? `${moved.qty} × ${moved.name}` : `the ${moved.name}`)
+
 function heldName(state: CombatState, attack: CombatAttack, record: CombatSheet): string {
   const id = attack.aim!.targetItemId!
   return record.sheet.gear.items.find((item) => item.id === id)?.name ?? heldBy(combatantOf(state, attack.aim!.targetKey), id)?.name ?? 'thing'
@@ -180,15 +189,12 @@ function settleDisarm(state: CombatState, attack: CombatAttack, record: CombatSh
     closeAttack(state, { ...attack, maneuver: { ...attack.maneuver, impact, result, ...extra } }, outcome)
   if (impact < 1) return { state: done(`${target.name} keeps hold of the ${name}.`, 'failed'), logs: [], sheets: [] }
   const itemId = attack.aim!.targetItemId!
-  const plan = lubecHeld(record.sheet.gear).some((held) => held.itemId === itemId) ? lubecDropPlan(record.sheet.gear, itemId) : null
+  const plan = heldDropPlan(record, itemId)
   if (!plan) return { state: done(`The ${name} is no longer in ${target.name}'s hands: nothing was knocked loose.`, 'failed'), logs: [], sheets: [] }
-  const landed = storedRecord(lubecDetachedItem(plan.item as LubecItem, record.sheet.gear.supplies))
-  const floor = [...state.floor, landed]
+  const floor = [...state.floor, storedRecord(lubecDetachedItem(plan.item as LubecItem, record.sheet.gear.supplies))]
   assertLubecItemOwnership([...floor, ...(state.attack?.detached ?? [])].map((entry) => entry.item))
-  const qty = plan.item.qty ?? 1
-  const what = qty > 1 ? `${qty} × ${plan.item.name}` : `the ${plan.item.name}`
-  const moved = { itemId, name: plan.item.name, qty }
-  const result = `${target.name} lost ${what} to the Floor.`
+  const moved = { itemId, name: plan.item.name, qty: plan.item.qty ?? 1 }
+  const result = `${target.name} lost ${lostWords(moved)} to the Floor.`
   return {
     state: { ...done(result, 'succeeded', { moved }), floor },
     logs: [{ event: `Disarmed: ${result}`, actor: attack.attackerKey }],
@@ -209,14 +215,22 @@ const resist: CombatHandler = (command, records, authority, entropy) => {
   const repair = attackRepair(target, record)
   if (repair) return repairPlan(fight, attack, target, repair)
   requireDue(fight.state, target, record!)
-  const idle = combatSkipsStages(target)
-  const side = idle ? null : sideRoll(record!, command, fight.state.round, entropy, 'maneuver-resist', resistSources(attack))
-  const maneuver: CombatManeuver = { ...attack.maneuver, target: side?.rolled ?? null, ...(idle ? { targetIdle: true as const } : {}) }
+  const side = combatSkipsStages(target) ? null : sideRoll(record!, command, fight.state.round, entropy, 'maneuver-resist', resistSources(attack))
+  const maneuver: CombatManeuver = { ...attack.maneuver, ...resisted(side) }
   const impact = attack.net! + maneuver.attacker!.contribution - (side?.rolled.contribution ?? 0)
   const settled = settleContest(fight, { ...attack, maneuver, repair: null }, record!, impact, entropy)
-  const rolledLog = side ? [contestLog(target, 'target', side.rolled, side.breakdown)] : [{ event: `${target.name} is ${combatIncapacity(target)} and cannot resist.`, actor: target.key }]
   const impactLog: CombatLog = { event: impactWords(attack.net!, maneuver, impact), actor: attack.attackerKey }
-  return { fight: { ...fight, state: settled.state }, items: [], logs: [...rolledLog, impactLog, ...settled.logs], sheets: settled.sheets }
+  return { fight: { ...fight, state: settled.state }, items: [], logs: [resistLog(target, side), impactLog, ...settled.logs], sheets: settled.sheets }
+}
+
+type SideRoll = ReturnType<typeof sideRoll>
+
+/** The target's side of the contest: what they rolled, or nothing for one who cannot resist. */
+const resisted = (side: SideRoll | null): Pick<CombatManeuver, 'target' | 'targetIdle'> => (side ? { target: side.rolled } : { target: null, targetIdle: true })
+
+function resistLog(target: Combatant, side: SideRoll | null): CombatLog {
+  if (side) return contestLog(target, 'target', side.rolled, side.breakdown)
+  return { event: `${target.name} is ${combatIncapacity(target)} and cannot resist.`, actor: target.key }
 }
 
 export const combatManeuverHandlers: Readonly<Record<string, CombatHandler>> = { resist }

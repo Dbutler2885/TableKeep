@@ -1,4 +1,4 @@
-import type { CombatAttack, Combatant, CombatDeclaration, CombatSecrets, CombatState } from './types'
+import type { CombatAttack, Combatant, CombatDeclaration, CombatFrozenAim, CombatManeuver, CombatSecrets, CombatState } from './types'
 
 // The shared fight state is read by every member of the group, so it cannot
 // carry an NPC's private numbers (R6.2). In a maneuver, an NPC's Handle and
@@ -61,19 +61,25 @@ function concealAttack(state: CombatState, attack: CombatAttack | null | undefin
   if (!attack?.frozen?.choice.maneuver) return attack
   const npcAttacker = isNpc(state, attack.attackerKey)
   const npcTarget = isNpc(state, attack.aim?.targetKey)
-  const maneuver = attack.maneuver && {
-    ...attack.maneuver,
-    attacker: npcAttacker ? conceal(attack.maneuver.attacker, CONTEST_KEYS, pass) : attack.maneuver.attacker,
-    target: npcTarget ? conceal(attack.maneuver.target, CONTEST_KEYS, pass) : attack.maneuver.target,
-  }
   return {
     ...attack,
-    frozen: npcAttacker ? conceal(attack.frozen, FROZEN_KEYS, pass) : attack.frozen,
-    roll: npcAttacker ? conceal(attack.roll, ROLL_KEYS, pass) : attack.roll,
-    defense: npcTarget ? conceal(attack.defense, DEFENSE_KEYS, pass) : attack.defense,
-    defenseSplit: npcTarget ? conceal(attack.defenseSplit, SPLIT_KEYS, pass) : attack.defenseSplit,
-    ...(maneuver ? { maneuver } : {}),
+    frozen: concealIf(npcAttacker, attack.frozen, FROZEN_KEYS, pass),
+    roll: concealIf(npcAttacker, attack.roll, ROLL_KEYS, pass),
+    defense: concealIf(npcTarget, attack.defense, DEFENSE_KEYS, pass),
+    defenseSplit: concealIf(npcTarget, attack.defenseSplit, SPLIT_KEYS, pass),
+    ...concealedManeuver(attack.maneuver, npcAttacker, npcTarget, pass),
   }
+}
+
+/** An NPC's side of the contest, concealed; a player's as it is. */
+function concealedManeuver(maneuver: CombatManeuver | null | undefined, npcAttacker: boolean, npcTarget: boolean, pass: Pass): { maneuver?: CombatManeuver } {
+  if (!maneuver) return {}
+  return { maneuver: { ...maneuver, attacker: concealIf(npcAttacker, maneuver.attacker, CONTEST_KEYS, pass), target: concealIf(npcTarget, maneuver.target, CONTEST_KEYS, pass) } }
+}
+
+/** The value concealed when it is an NPC's, as it is otherwise. */
+function concealIf<T extends Concealable>(npc: boolean, value: T | null | undefined, keys: readonly string[], pass: Pass): T | null | undefined {
+  return npc ? conceal(value, keys, pass) : value
 }
 
 function revealAttack(attack: CombatAttack | null | undefined, secrets: CombatSecrets): CombatAttack | null | undefined {
@@ -87,12 +93,17 @@ function revealAttack(attack: CombatAttack | null | undefined, secrets: CombatSe
 }
 
 /** An NPC's declared maneuver: its pool and frozen numbers are the GM's; its target and Defense lines stay on the table. */
+/** The GM's frozen aim, carrying the secret id its shared copy was given; an already shared copy as it is. */
+function keptFrozen(original: CombatFrozenAim, shared: CombatFrozenAim | null): CombatFrozenAim | null {
+  if (!shared || isConcealed(original, FROZEN_KEYS)) return shared
+  return { ...original, secret: shared.secret }
+}
+
 function concealDeclaration(declaration: CombatDeclaration | null | undefined, pass: Pass): CombatDeclaration | null | undefined {
   if (!declaration?.frozen?.choice.maneuver) return declaration
   // The frozen aim is its own secret, as an attack copies it on its turn; the declaration's record keeps that same id.
   const frozen = conceal(declaration.frozen, FROZEN_KEYS, pass) ?? null
-  const kept = frozen && !isConcealed(declaration.frozen, FROZEN_KEYS) ? { ...declaration.frozen, secret: frozen.secret } : frozen
-  return conceal({ ...declaration, frozen: kept }, DECLARATION_KEYS, pass, (full) => ({ ...full, frozen }))
+  return conceal({ ...declaration, frozen: keptFrozen(declaration.frozen, frozen) }, DECLARATION_KEYS, pass, (full) => ({ ...full, frozen }))
 }
 
 function revealDeclaration(declaration: CombatDeclaration | null | undefined, secrets: CombatSecrets): CombatDeclaration | null | undefined {

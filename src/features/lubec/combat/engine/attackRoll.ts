@@ -172,7 +172,7 @@ function reachSpent(state: CombatState, attack: CombatAttack): Partial<CombatSta
 }
 
 function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet, command: CombatCommand, entropy: CombatEntropy): CombatPlan {
-  if (fight.state.combatants.some((entry) => entry.key === attack.attackerKey && combatSkipsStages(entry))) throw new Error('An incapacitated combatant cannot attack.')
+  requireAble(fight.state, attack.attackerKey)
   const { state } = fight
   const frozen = attack.frozen!
   const attacker = combatantOf(state, attack.attackerKey)
@@ -195,13 +195,29 @@ function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
   const result: CombatAttackResult = { ...rolled.kept, ...modeRecord(mode, rolled.dice) }
   const log = rollLog(state, attacker, target, frozen, { result, evasion, breakdown: { name: 'Attack number', target: attackNumber, parts: [...frozenParts(frozen), ...rollParts(attack, evasion, task)] } })
   const next = rolledState(state, { ...attack, evasion }, result, spent.detached, entropy)
-  const wiped = next.attack?.maneuver?.wipeout ? [{ event: next.attack.maneuver.result!, actor: attacker.key }, ...wipedOut(state, attacker.key).logs] : []
-  const shield: CombatLog[] = next.attack?.shield ? [{ event: `Human Shield: ${attacker.name}'s miss at ${target.name} lands on ${combatantOf(state, next.attack.aim!.targetKey).name} at Quality 0.`, actor: attacker.key }] : []
   return {
     fight: { ...fight, state: next }, items: [],
-    logs: [isPrivateSide(state, attack, attacker.key) ? privateRollLog(log) : log, ...shield, ...wiped],
+    logs: [isPrivateSide(state, attack, attacker.key) ? privateRollLog(log) : log, ...shieldLogs(state, next, attacker, target), ...wipeoutLogs(state, next, attacker.key)],
     sheets: spent.gear ? [{ selection: { kind: attacker.kind, sheetId: attacker.sheetId }, gear: spent.gear }] : [],
   }
+}
+
+/** An incapacitated combatant's attack is refused. */
+function requireAble(state: CombatState, key: string): void {
+  if (state.combatants.some((entry) => entry.key === key && combatSkipsStages(entry))) throw new Error('An incapacitated combatant cannot attack.')
+}
+
+/** A Tackle that wiped out: its line, then the tackler going down unheld. */
+function wipeoutLogs(state: CombatState, next: CombatState, attackerKey: string): CombatLog[] {
+  const maneuver = next.attack?.maneuver
+  return maneuver?.wipeout ? [{ event: maneuver.result!, actor: attackerKey }, ...wipedOut(state, attackerKey).logs] : []
+}
+
+/** A miss at a Holder behind a Human Shield, landing on the one held. */
+function shieldLogs(state: CombatState, next: CombatState, attacker: Combatant, target: Combatant): CombatLog[] {
+  const attack = next.attack
+  if (!attack?.shield) return []
+  return [{ event: `Human Shield: ${attacker.name}'s miss at ${target.name} lands on ${combatantOf(state, attack.aim!.targetKey).name} at Quality 0.`, actor: attacker.key }]
 }
 
 /** Release takes no roll: the holder's Action on their turn ends the hold (R4.6). */

@@ -69,9 +69,16 @@ function requireCanChoose(state: CombatState, combatant: Combatant) {
   if (movementLost(state, combatant.key)) throw new Error(`${combatant.name}'s Movement Stage is lost.`)
 }
 
+/** Down by the fight, or by a Knocked down card on the sheet. */
+const isKnockedDown = (combatant: Combatant, record: CombatSheet | null): boolean =>
+  combatant.grounded === true || (record ? downCards(record.sheet, null).length > 0 : false)
+
+/** The moves only someone on their feet can make. */
+const UPRIGHT_MOVES: ReadonlySet<CombatMovementChoice> = new Set(['run', 'evade'])
+
 function requireDownChoice(combatant: Combatant, record: CombatSheet | null, choice: CombatMovementChoice) {
-  const down = combatant.grounded === true || (record ? downCards(record.sheet, null).length > 0 : false)
-  if (down && (choice === 'run' || choice === 'evade')) throw new Error(`${combatant.name} is knocked down: Stay down or Stand.`)
+  const down = isKnockedDown(combatant, record)
+  if (down && UPRIGHT_MOVES.has(choice)) throw new Error(`${combatant.name} is knocked down: Stay down or Stand.`)
   if (choice === 'stand' && !down) throw new Error(`${combatant.name} is not knocked down.`)
 }
 

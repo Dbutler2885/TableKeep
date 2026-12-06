@@ -1,7 +1,7 @@
 import { armorAbsorbed, signed } from '../engine/attackFlow'
 import { lubecAdvantageName } from '../../../ruleSets/lubec/checkRoll'
 import { locName } from '../../../ruleSets/lubec/gear/gearRules'
-import type { CombatAttack, CombatCatchRoll, CombatContestSide, CombatDefenseRoll, CombatImpact, CombatSlam, CombatStrengthRoll } from '../engine/types'
+import type { CombatAttack, CombatCatchRoll, CombatContestSide, CombatDefenseRoll, CombatImpact, CombatManeuver, CombatSlam, CombatStrengthRoll } from '../engine/types'
 import { isThrow } from './attackWords'
 
 /** One card of the result sequence, in the mock-up's order. */
@@ -16,10 +16,14 @@ export const isManeuverAttack = (attack: CombatAttack): boolean => Boolean(attac
 
 /** A card's heading: the row's own "Body Save" or "Handle Check" for its roll, otherwise the step's name. */
 export function cardName(attack: CombatAttack, card: ResultStep): string {
-  const check = card === 'check' ? attack.row!.check! : null
-  if (card === 'contest' && attack.frozen?.choice.maneuver === 'breakFree') return 'Strength to break free'
-  return check ? `${check.against} ${check.kind === 'save' ? 'Save' : 'Check'}` : STEP_NAMES[card]
+  if (card === 'check') return checkName(attack.row!.check!)
+  return card === 'contest' && isBreakFree(attack) ? 'Strength to break free' : STEP_NAMES[card]
 }
+
+/** "Body Save", "Fear Check". */
+const checkName = (check: { against: string; kind: string }): string => `${check.against} ${check.kind === 'save' ? 'Save' : 'Check'}`
+
+const isBreakFree = (attack: CombatAttack): boolean => attack.frozen?.choice.maneuver === 'breakFree'
 
 /** The card the attack's persisted step belongs to; Strength is the wound card's first roll. */
 const CARD_OF: Readonly<Record<string, ResultStep>> = { defense: 'defense', catch: 'catch', location: 'location', strength: 'wound', wound: 'wound', check: 'check' }
@@ -109,9 +113,13 @@ export const isHidden = (rolled: { secret?: string; roll?: number } | null | und
 export function stopWords(attack: CombatAttack): { title: string; text: string } | null {
   const net = attack.net!
   if (net > 0) return null
-  if (isManeuverAttack(attack)) return { title: net === 0 ? 'Down to 0.' : 'Below 0.', text: 'Stopped before Strength: neither side rolls it.' }
+  return { title: net === 0 ? 'Down to 0.' : 'Below 0.', text: isManeuverAttack(attack) ? 'Stopped before Strength: neither side rolls it.' : dodgedWords(attack, net) }
+}
+
+/** "The throw is dodged. That is 2 below 0." */
+function dodgedWords(attack: CombatAttack, net: number): string {
   const what = isThrow(attack.frozen!) ? 'throw' : 'attack'
-  return { title: net === 0 ? 'Down to 0.' : 'Below 0.', text: `The ${what} is dodged.${net < 0 ? ` That is ${-net} below 0.` : ''}` }
+  return `The ${what} is dodged.${net < 0 ? ` That is ${-net} below 0.` : ''}`
 }
 
 /** The catch's item, its own chance, and how far below 0 Defense took the quality. */
@@ -198,16 +206,27 @@ export function checkAsk(check: NonNullable<NonNullable<CombatAttack['row']>['ch
 export function contestTitle(side: 'attacker' | 'target', rolled: CombatContestSide | null | undefined, idle = false): string {
   if (idle) return 'Cannot resist: adds nothing'
   if (!rolled) return side === 'attacker' ? 'Strength roll' : 'Strength to resist'
-  if (side === 'attacker') return rolled.contribution ? `Strength roll: adds ${signed(rolled.contribution)}` : 'Strength roll: adds nothing'
-  return rolled.contribution ? `Resistance: takes off ${rolled.contribution}` : 'Resistance: takes off nothing'
+  return side === 'attacker' ? strengthAdds(rolled.contribution) : resistanceTakes(rolled.contribution)
 }
 
+const strengthAdds = (contribution: number): string => (contribution ? `Strength roll: adds ${signed(contribution)}` : 'Strength roll: adds nothing')
+const resistanceTakes = (contribution: number): string => (contribution ? `Resistance: takes off ${contribution}` : 'Resistance: takes off nothing')
+
 /** The comparison, as the table may read it: Quality left + Strength − resistance = Impact, and what Impact 1 or more needs. */
-export function contestChips(attack: CombatAttack, attacker: string, target: string): { term: string; value: string; op: string; cls: string }[] {
-  const contest = attack.maneuver
-  const chips = [{ term: 'Quality left', value: String(attack.net), op: '', cls: '' }]
-  if (contest?.attacker) chips.push({ term: `${attacker}'s Strength`, value: signed(contest.attacker.contribution), op: '+', cls: '' })
-  if (contest?.target || contest?.targetIdle) chips.push({ term: `${target}'s resistance`, value: String(contest.target?.contribution ?? 0), op: '−', cls: 'armor' })
-  if (contest?.impact != null) chips.push({ term: 'Impact', value: String(contest.impact), op: '=', cls: 'on' })
-  return chips
+export function contestChips(attack: CombatAttack, attacker: string, target: string): Chip[] {
+  const contest = attack.maneuver ?? {}
+  return [{ term: 'Quality left', value: String(attack.net), op: '', cls: '' }, ...strengthChip(contest, attacker), ...resistanceChip(contest, target), ...impactChip(contest)]
 }
+
+type Chip = { term: string; value: string; op: string; cls: string }
+
+const strengthChip = (contest: CombatManeuver, attacker: string): Chip[] =>
+  (contest.attacker ? [{ term: `${attacker}'s Strength`, value: signed(contest.attacker.contribution), op: '+', cls: '' }] : [])
+
+/** The target's resistance; one who cannot resist takes off 0. */
+function resistanceChip(contest: CombatManeuver, target: string): Chip[] {
+  if (!contest.target && !contest.targetIdle) return []
+  return [{ term: `${target}'s resistance`, value: String(contest.target?.contribution ?? 0), op: '−', cls: 'armor' }]
+}
+
+const impactChip = (contest: CombatManeuver): Chip[] => (contest.impact != null ? [{ term: 'Impact', value: String(contest.impact), op: '=', cls: 'on' }] : [])

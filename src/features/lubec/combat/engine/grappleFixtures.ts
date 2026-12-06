@@ -29,12 +29,15 @@ export const sheetOf = (sheetId: string, name: string, kind: 'character' | 'npc'
   sheet: lubecCharacterSheet({ base, skills: { free: 'Athletics', picked: skills }, gear: parseLubecGear({ items }) }),
 })
 
+/** Before Start there is no fight state: the envelope binds to setup. */
+const SETUP: Pick<CombatState, 'round' | 'phase' | 'stageInstanceId' | 'combatants'> = { round: 0, phase: 'setup', stageInstanceId: 'setup', combatants: [] }
+
 function envelope(state: CombatState | null, actorKey: string | null, id: string) {
-  return {
-    id, groupId: 'g', campaignId: 'c', fightId: 'fight', round: state?.round ?? 0, phase: state?.phase ?? 'setup',
-    stageInstanceId: state?.stageInstanceId ?? 'setup', actorKey, interactionSequence: state?.combatants.find((entry) => entry.key === actorKey)?.interactionSequence ?? 0,
-  }
+  const at = state ?? SETUP
+  return { id, groupId: 'g', campaignId: 'c', fightId: 'fight', round: at.round, phase: at.phase, stageInstanceId: at.stageInstanceId, actorKey, interactionSequence: sequenceOf(at, actorKey) }
 }
+
+const sequenceOf = (state: Pick<CombatState, 'combatants'>, key: string | null): number => state.combatants.find((entry) => entry.key === key)?.interactionSequence ?? 0
 
 export type Step = { type: string; actor?: string | null; by?: CombatAuthority; dice?: number[]; [key: string]: unknown }
 let counter = 0

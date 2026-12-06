@@ -1,6 +1,6 @@
 import { lubecCurrentValue } from '../../../ruleSets/lubec/derivations'
 import { LUBEC_CHOKE_GC4 } from '../../../ruleSets/lubec/woundTables/choke'
-import type { CombatState } from '../engine/types'
+import type { CombatChokeSave, CombatState } from '../engine/types'
 import { SegmentRoll } from './AttackBar'
 import { CombatStepper, CombatWindow } from './CombatParts'
 import { ActFor, Refusal, WaitWords } from './ResultSteps'
@@ -13,12 +13,20 @@ import { useAct } from './useAct'
  * Bottom's controller rolls it. The round it waits in cannot end before it.
  */
 export function ChokeSaveWindow({ state, controls }: { state: CombatState; controls: StepControls }) {
-  const act = useAct()
   const save = state.chokeSaves?.[0]
-  if (!save) return null
+  return save ? <ChokeSave state={state} controls={controls} save={save} /> : null
+}
+
+/** Bottom's current Body as this viewer can read it. */
+function bodyOf(state: CombatState, key: string, controls: StepControls): number | null {
+  const read = sheetOf(state, key, controls)
+  return read ? lubecCurrentValue(read.sheet, 'Body', read.modifiers) ?? null : null
+}
+
+function ChokeSave({ state, controls, save }: { state: CombatState; controls: StepControls; save: CombatChokeSave }) {
+  const act = useAct()
   const owns = controls.owns(save.heldKey)
-  const read = owns ? sheetOf(state, save.heldKey, controls) : null
-  const body = read ? lubecCurrentValue(read.sheet, 'Body', read.modifiers) ?? null : null
+  const body = owns ? bodyOf(state, save.heldKey, controls) : null
   const control = owns
     ? <SegmentRoll at={half(body ?? 100)} label="Roll Body Save" call disabled={act.busy} onRoll={(called) => act.run(() => controls.commands.chokeSave(save.heldKey, called))} />
     : <WaitWords state={state} owner={save.heldKey} what="Body Save" />

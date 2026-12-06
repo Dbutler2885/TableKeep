@@ -11,7 +11,8 @@ import { requireDue } from './declare'
 import { valueBreakdownOf } from './rollBreakdown'
 import type { CombatChokeSave, CombatHandler, CombatState } from './types'
 import { checkLog } from './woundCheck'
-import { lubecLanded, lubecRollAmounts } from './woundLanding'
+import { chokeSource, landedChoke, withCards } from './chokeWounds'
+import { lubecRollAmounts } from './woundLanding'
 
 // GC4, choked past out (A23): a choke kept on through the end of the round after GC3 triggers the existing Critical
 // countdown procedure once. The trigger is recorded at that round's end, apart from the pair, so a later Release
@@ -44,24 +45,22 @@ export const chokeSaveOf = (state: CombatState, key: string): CombatChokeSave | 
 /** The Critical countdown GC4's failed Save starts, from the end of the round GC4 triggered in, with the Save's Stress. */
 function countdownWound(state: CombatState, save: CombatChokeSave, checks: ReturnType<typeof rollLanding>, entropy: CombatEntropy) {
   const row = LUBEC_CHOKE_GC4
-  const landed = lubecLanded(row, null, checks)
-  if (!landed.wound) throw new Error('A choke always lands.')
+  const landed = landedChoke(row, checks)
   const { rolled, dice } = lubecRollAmounts(landed.outcome, entropy)
-  const source = {
-    table: LUBEC_CHOKE_TABLE.key, tableName: LUBEC_CHOKE_TABLE.name, location: LUBEC_CHOKE_PART, part: LUBEC_CHOKE_PART, impact: row.impact,
-    severity: row.severity, row: row.name, prose: row.text, branch: null, contentVersion: row.contentVersion ?? '',
-    dice, checks: checks.map(snapshotCheck), trauma: 0, stress: landed.stress, minimumStress: 0,
-  }
+  const source = chokeSource(row, { dice, checks: checks.map(snapshotCheck), trauma: 0, stress: landed.stress, minimumStress: 0 })
   const cause = `Choke, held by ${nameIn(state, save.holderKey)} past out: ${row.severity} ${row.name}`
   const lifetime = landWoundLifetime({ outcome: landed.outcome, context: { source, cause, rolled }, at: { round: save.round, actionTaken: true } })
   const bottom = combatantOf(state, save.heldKey)
   const wound: CombatWound = {
     id: entropy.id('choke-save-wound', 0), target: { kind: bottom.kind, sheetId: bottom.sheetId }, originatingRound: save.round, effectiveRound: save.round,
     // GC4 charges no Trauma of its own: only the failed Save's Stress and the countdown.
-    traumaDelta: 0, stressDelta: landed.stress, ...(lifetime.cards.length ? { effect: lifetime.cards[0] } : {}), effects: lifetime.cards,
+    traumaDelta: 0, stressDelta: landed.stress, ...withCards(lifetime.cards),
   }
-  return { wound, landing: lifetime.public!, rounds: rolled.timers?.[0]?.rounds ?? 0 }
+  return { wound, landing: lifetime.public!, rounds: countdownRounds(rolled) }
 }
+
+/** The rounds GC4's d4 countdown runs. */
+const countdownRounds = (rolled: { timers?: { rounds: number }[] }): number => rolled.timers?.[0]?.rounds ?? 0
 
 /** Bottom's controller rolls GC4's Body Save once: success stops the countdown, failure starts it with the usual Stress. */
 const chokeSave: CombatHandler = (command, records, authority, entropy) => {

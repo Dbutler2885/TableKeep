@@ -404,9 +404,11 @@ export function CheckStep(props: StepProps) {
 /** Where the takedown leaves both: a Trip / Throw's thrower standing; a Tackle's tackler on top, or both down unheld when no hand could hold. */
 function slamDown(attack: CombatAttack, target: string, attacker: string) {
   if (attack.frozen!.choice.maneuver !== 'tackle') return <><b>{target}</b> is taken down, unheld. <b>{attacker}</b> stays standing.</>
-  if (attack.maneuver?.hold?.level) return <><b>{target}</b> is taken down with <b>{attacker}</b> on top.</>
-  return <><b>{target}</b> and <b>{attacker}</b> are both down, unheld.</>
+  return tackledOnTop(attack) ? <><b>{target}</b> is taken down with <b>{attacker}</b> on top.</> : <><b>{target}</b> and <b>{attacker}</b> are both down, unheld.</>
 }
+
+/** A Tackle whose grip took a hold: the tackler lands on top. */
+const tackledOnTop = (attack: CombatAttack): boolean => Boolean(attack.maneuver?.hold?.level)
 
 /** S4's d10 for the side the fall lands on: odd left, even right. */
 const sideWords = (side: number): string => `Landing side: d10 ${side}, ${side % 2 ? 'odd: the left hand' : 'even: the right hand'}.`

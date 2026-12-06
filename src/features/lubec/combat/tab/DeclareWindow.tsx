@@ -13,7 +13,7 @@ import { AttackBar, AttackScale, SegmentRoll } from './AttackBar'
 import type { AttackCommands, DeclarePick } from './attackCommands'
 import { attackSum, initialDraft, labelPlace, segmentMiddle, withDefense, withHeldItem, withWeapon, type AttackDraft } from './attackDraft'
 import { DisarmItemPicker } from './DisarmItemPicker'
-import { attackWindowModel, postureTargets, withOpenAttack, type AttackReading, type AttackWindowModel } from './attackWindowModel'
+import { attackWindowModel, lineAgainstOf, postureTargets, withOpenAttack, type AttackReading, type AttackWindowModel } from './attackWindowModel'
 import { holdNotice, outsiderNotice } from './attackNotices'
 import { fullDefenseRefusal, pairOf } from '../engine/pairs'
 import { AttackDefenseLine, DefenseLineSelect } from './AttackWindowParts'
@@ -65,14 +65,14 @@ const REJECTED = 'The GM rejected your declaration. Choose again.'
 /** Everything the Declare window has to say, most pressing first, for its one notice line. */
 function declareNotices({ state, declarer, refusal, down, reach, aimRefusal, targetKey }: NoticeInputs): SlotNotice[] {
   const notices: (SlotNotice | null)[] = [
-    refusal ? { key: 'refusal', tone: 'hot', role: 'alert', body: refusal, words: refusal } : null,
-    declarer.declarationRejected ? { key: 'rejected', tone: 'hot', role: 'status', body: REJECTED, words: REJECTED } : null,
+    textNotice('refusal', 'hot', 'alert', refusal),
+    textNotice('rejected', 'hot', 'status', declarer.declarationRejected ? REJECTED : null),
     positionNotice(declarer, down),
-    aimRefusal ? { key: 'aim-refused', tone: 'cool', role: 'status', body: aimRefusal, words: aimRefusal } : null,
+    textNotice('aim-refused', 'cool', 'status', aimRefusal),
     pairOf(state, declarer.key) ? holdNotice(state, declarer) : null,
     outsiderNotice(state, declarer, targetKey),
     aimedNotice(state, declarer),
-    reach ? { key: 'reach', tone: 'cool', role: 'status', body: reach, words: reach } : null,
+    textNotice('reach', 'cool', 'status', reach),
   ]
   return notices.filter((notice): notice is SlotNotice => notice !== null)
 }
@@ -179,9 +179,13 @@ const draftNames = (draft: AttackDraft): string => draft.defense?.against ?? dra
 
 /** Full Defense names one person: the one picked for it, else whoever the draft names when a line may name them, else the first who may be. */
 function guardedKey(picked: string | null, draft: AttackDraft, defendable: readonly Combatant[]): string {
-  if (picked) return picked
   const named = draftNames(draft)
-  return defendable.some((entry) => entry.key === named) ? named : defendable[0]?.key ?? named
+  return picked || (lineAgainstOf(defendable, named) ?? named)
+}
+
+/** A plain notice of these words, or none without them. */
+function textNotice(key: string, tone: SlotNotice['tone'], role: SlotNotice['role'], text: string | null | undefined): SlotNotice | null {
+  return text ? { key, tone, role, body: text, words: text } : null
 }
 
 /** The opponents the declarer can attack from their posture, so the window starts on one of them; else every opponent, for Full Defense. */

@@ -24,11 +24,18 @@ const rollNumber = (state: CombatState, aim: CombatAim, frozen: CombatFrozenAim,
 
 /** What a Disarm names, as the target holds it: "3 × Dart", "Knife". */
 export function heldItemName(state: CombatState, targetKey: string, itemId: string | undefined): string {
-  const held = state.combatants.find((entry) => entry.key === targetKey)?.held?.find((entry) => entry.itemId === itemId)
   // Once knocked loose it is on the Floor under the same id; past that the declaration still reads as a sentence.
-  const item = held ?? state.floor.map((record) => record.item).find((entry) => entry.id === itemId)
-  return item ? (item.qty > 1 ? `${item.qty} × ${item.name}` : item.name) : 'held item'
+  const item = heldStack(state, targetKey, itemId) ?? floorItem(state, itemId)
+  return item ? stackWords(item) : 'held item'
 }
+
+const heldStack = (state: CombatState, targetKey: string, itemId: string | undefined) =>
+  state.combatants.find((entry) => entry.key === targetKey)?.held?.find((entry) => entry.itemId === itemId)
+
+const floorItem = (state: CombatState, itemId: string | undefined) => state.floor.map((record) => record.item).find((entry) => entry.id === itemId)
+
+/** "3 × Dart", or the one thing by its name. */
+export const stackWords = (item: { qty: number; name: string }): string => (item.qty > 1 ? `${item.qty} × ${item.name}` : item.name)
 const heldName = (state: CombatState, aim: CombatAim): string => heldItemName(state, aim.targetKey, aim.targetItemId)
 
 /** How a hold maneuver reads before its target's name: "Clinch Roy", "Break Free of Roy". */
@@ -99,6 +106,5 @@ export function missWords(attacker: string, frozen: CombatFrozenAim): string {
 /** What a Disarm names: the held stack as the target holds it, or as it went to the Floor. */
 export function disarmItemName(state: CombatState, attack: CombatAttack): string {
   const moved = attack.maneuver?.moved
-  if (moved) return moved.qty > 1 ? `${moved.qty} × ${moved.name}` : moved.name
-  return heldItemName(state, attack.aim!.targetKey, attack.aim!.targetItemId)
+  return moved ? stackWords(moved) : heldItemName(state, attack.aim!.targetKey, attack.aim!.targetItemId)
 }

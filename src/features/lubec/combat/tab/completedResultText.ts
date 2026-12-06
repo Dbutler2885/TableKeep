@@ -1,7 +1,7 @@
 import { locName } from '../../../ruleSets/lubec/gear/gearRules'
 import { armorAbsorbed } from '../engine/attackFlow'
 import { slamWords } from '../engine/slam'
-import type { CombatAttack, CombatImpact } from '../engine/types'
+import type { CombatAttack, CombatImpact, CombatManeuver } from '../engine/types'
 import { rollText } from './attackDraft'
 import { attackVerdict } from './attackWords'
 import { contestTitle, isHidden, strengthTitle, tableName, type ResultStep } from './resultSequence'
@@ -26,8 +26,13 @@ function defenseText(attack: CombatAttack): string {
 const contestText = (attack: CombatAttack): string => {
   const maneuver = attack.maneuver
   if (maneuver?.impact == null) return contestTitle('attacker', maneuver?.attacker)
-  // Once a grip or a Slam followed, its own card says what the Impact made.
-  return maneuver.result && !maneuver.grip && !maneuver.slam ? `Impact ${maneuver.impact}: ${maneuver.result}` : `Impact ${maneuver.impact}.`
+  return impactText(maneuver.impact, maneuver)
+}
+
+/** Once a grip or a Slam followed, its own card says what the Impact made. */
+function impactText(impact: number, maneuver: CombatManeuver): string {
+  const followed = Boolean(maneuver.grip || maneuver.slam)
+  return maneuver.result && !followed ? `Impact ${impact}: ${maneuver.result}` : `Impact ${impact}.`
 }
 
 /** Compact summaries use only the published outcome; the original detail stays expandable. */

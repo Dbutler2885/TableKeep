@@ -1,4 +1,5 @@
 import type { CombatState } from '../engine/types'
+import { combatPairs } from '../engine/pairs'
 import { startHoldOpen } from '../engine/startHolds'
 import { HoldCorrection, type AdjustHold, type StartHold } from './HoldCorrection'
 
@@ -21,14 +22,22 @@ function ActingStatus({ state, actingFor, onStopActing }: Pick<GmToolsProps, 'st
 }
 
 /** The holds card's name: starting one before initiative, and correcting any there are. */
-const holdsTitle = (state: CombatState): string =>
-  (startHoldOpen(state) ? (state.pairs?.length ? 'Start in a hold · Release / Adjust hold' : 'Start in a hold') : 'Release / Adjust hold')
+function holdsTitle(state: CombatState): string {
+  if (!startHoldOpen(state)) return 'Release / Adjust hold'
+  return combatPairs(state).length ? 'Start in a hold · Release / Adjust hold' : 'Start in a hold'
+}
 
 /** Start in a hold before initiative, and Release / Adjust Hold while anyone is in one, or while its card is open. */
 function HoldsTool({ tool, onTool, state }: Pick<GmToolsProps, 'tool' | 'onTool' | 'state'>) {
   const open = tool === 'holds'
-  if (!open && !state.pairs?.length && !startHoldOpen(state)) return null
-  return <button className="btn line small" type="button" aria-expanded={open} aria-controls="combat-holds" onClick={() => onTool(open ? '' : 'holds')}>{open ? 'Close holds' : state.pairs?.length ? 'Release / Adjust hold' : 'Start in a hold'}</button>
+  const held = combatPairs(state).length > 0
+  if (!open && !held && !startHoldOpen(state)) return null
+  return <button className="btn line small" type="button" aria-expanded={open} aria-controls="combat-holds" onClick={() => onTool(open ? '' : 'holds')}>{holdsButton(open, held)}</button>
+}
+
+function holdsButton(open: boolean, held: boolean): string {
+  if (open) return 'Close holds'
+  return held ? 'Release / Adjust hold' : 'Start in a hold'
 }
 
 /** Explicit player choices, with visible control of when the GM acts for someone. */

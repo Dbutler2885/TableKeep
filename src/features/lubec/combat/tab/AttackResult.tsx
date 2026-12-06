@@ -29,13 +29,21 @@ function ShieldNote({ state, attack }: { state: CombatState; attack: Rolled }) {
 
 /** The result sequence's first step: the locked split, the roll on it, and what it means; for an NPC's maneuver, only what it did. */
 function AttackRollBody({ state, attack }: { state: CombatState; attack: Rolled }) {
-  if (isHidden(attack.roll)) return (
+  return isHidden(attack.roll) ? <HiddenRollBody state={state} attack={attack} /> : <ShownRollBody state={state} attack={attack} />
+}
+
+/** An NPC's roll as the table reads it: rolled by the GM, and only whether it hit. */
+function HiddenRollBody({ state, attack }: { state: CombatState; attack: Rolled }) {
+  return (
     <>
       <p className="say"><b>{combatantName(state, attack.attackerKey)}</b> rolled Handle. The GM rolled it.</p>
       <p className={`verdict ${attack.roll.hit ? 'ok' : 'bad'}`}>{attackVerdict(attack.roll)}</p>
       <ShieldNote state={state} attack={attack} />
     </>
   )
+}
+
+function ShownRollBody({ state, attack }: { state: CombatState; attack: Rolled }) {
   const segments = attackSegments(attack.frozen.total, aimDefense(attack.aim!), attack.range, attack.evasion?.penalty ?? 0)
   const at = segmentMiddle(segments.attackFrom, segments.attackWidth)
   return (

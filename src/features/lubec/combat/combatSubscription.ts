@@ -15,22 +15,28 @@ function receiveSnapshot(snapshot: DocumentSnapshot, id: string, receive: Receiv
  * secret the GM's copy does not hold yet stays as the table sees it until the next snapshot brings it.
  */
 function followGmFight(db: Firestore, scope: CampaignScope, id: string, receive: Receive, error: (error: Error) => void) {
-  let shared: { id: string; fight: CombatFight } | null | undefined
-  let secrets: CombatSecrets | null | undefined
-  const emit = () => {
-    if (shared === undefined || secrets === undefined) return
-    receive(shared && { id, fight: { ...shared.fight, state: revealCombatState(shared.fight.state, secrets) } })
-  }
+  const feed: GmFeed = {}
   const stopFight = onSnapshot(campaignDocRef(db, scope, 'combats', id), (snapshot) => {
-    receiveSnapshot(snapshot, id, (fight) => { shared = fight })
-    emit()
+    receiveSnapshot(snapshot, id, (fight) => { feed.shared = fight })
+    emitGmFight(feed, id, receive)
   }, error)
   const stopSecrets = onSnapshot(campaignDocRef(db, scope, 'combats', id, 'gmState', 'current'), (snapshot) => {
-    secrets = snapshot.exists() ? { entries: (snapshot.data().entries ?? {}) as Record<string, unknown> } : null
-    emit()
+    feed.secrets = secretsOf(snapshot)
+    emitGmFight(feed, id, receive)
   }, error)
   return () => { stopFight(); stopSecrets() }
 }
+
+/** What the GM's two listeners have read so far; undefined until each has had its first snapshot. */
+type GmFeed = { shared?: { id: string; fight: CombatFight } | null; secrets?: CombatSecrets | null }
+
+function emitGmFight(feed: GmFeed, id: string, receive: Receive): void {
+  if (feed.shared === undefined || feed.secrets === undefined) return
+  receive(feed.shared && { id, fight: { ...feed.shared.fight, state: revealCombatState(feed.shared.fight.state, feed.secrets) } })
+}
+
+const secretsOf = (snapshot: DocumentSnapshot): CombatSecrets | null =>
+  (snapshot.exists() ? { entries: (snapshot.data().entries ?? {}) as Record<string, unknown> } : null)
 
 /** One control subscription owns the identified fight subscription, including ended documents; the GM's also follows the GM's secrets. */
 export function subscribeCombat(db: Firestore, scope: CampaignScope, receive: Receive, error: (error: Error) => void, gm = false) {

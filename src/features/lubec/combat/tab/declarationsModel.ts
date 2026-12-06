@@ -92,6 +92,17 @@ export function attackBadge(state: CombatState, targetKey: string, mine: string)
 const attackVerb = (frozen: CombatFrozenAim): string => (frozen.choice.ranged && !frozen.choice.firearm ? 'Throws at you' : 'Attacks you')
 
 /** "→ Roy Carver · ATK 36 · DEF 20", a declaration as one line of the rail; the whole sentence is the line's title. */
+/** A declaration with no attack and no Defense: lost to a wound, or spent on a Run or Evasive Movement. */
+function noAttackWords(declaration: CombatDeclaration): string | null {
+  if (declaration.lost) return 'Action + Defense lost'
+  if (declaration.ran) return 'Ran: no attack, no Defense'
+  return declaration.evaded ? 'Evasive: no attack, no Defense' : null
+}
+
+/** "Defense 20 against Roy", "Defense 46 Full against Roy". */
+const defenseLines = (state: CombatState, declaration: CombatDeclaration): string[] =>
+  declaration.lines.map((line) => `Defense ${line.amount}${declaration.full ? ' Full' : ''} against ${combatantName(state, line.against)}`)
+
 export function declarationShort(state: CombatState, declaration: CombatDeclaration): string {
   if (declaration.lost) return 'Action + Defense lost'
   if (declaration.ran) return 'Ran'
@@ -106,10 +117,9 @@ export function declarationShort(state: CombatState, declaration: CombatDeclarat
 
 /** The whole declaration as plain words, as the rail's title gives it. */
 export function declarationText(state: CombatState, declaration: CombatDeclaration): string {
-  if (declaration.lost) return 'Action + Defense lost'
-  if (declaration.ran) return 'Ran: no attack, no Defense'
-  if (declaration.evaded) return 'Evasive: no attack, no Defense'
-  const lines = declaration.lines.map((line) => `Defense ${line.amount}${declaration.full ? ' Full' : ''} against ${combatantName(state, line.against)}`)
+  const none = noAttackWords(declaration)
+  if (none) return none
+  const lines = defenseLines(state, declaration)
   if (declaration.full) return `Full Defense: no attack. ${lines.join('; ')}.`
   const atk = atkWords(declaration.frozen!)
   const tail = [atk, ...lines].filter(Boolean).join('; ')

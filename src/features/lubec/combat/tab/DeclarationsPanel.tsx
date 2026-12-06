@@ -27,15 +27,30 @@ export function DeclarationWords({ state, declaration }: { state: CombatState; d
   if (declaration.ran) return <><b>Ran</b>: no attack, no Defense</>
   if (declaration.evaded) return <><b>Evasive</b>: no attack, no Defense</>
   if (declaration.full) return <><b>Full Defense</b>: no attack. {lineWords(state, declaration)}.</>
-  const { frozen, aim } = declaration
-  const atk = atkWords(frozen!)
-  const lines = declaration.lines.length ? <>{atk ? '; ' : ' '}{lineWords(state, declaration)}</> : null
-  const maneuver = frozen!.choice.maneuver
-  const use = maneuver === 'disarm'
-    ? <>{frozen!.choice.name} <Name state={state} keyOf={aim!.targetKey} />&apos;s {heldItemName(state, aim!.targetKey, aim!.targetItemId)}</>
-    : maneuver ? <>{maneuverVerb(maneuver, frozen!.choice.name)} <Name state={state} keyOf={aim!.targetKey} /></>
-    : <>{declaredUse(frozen!)} at <Name state={state} keyOf={aim!.targetKey} /></>
-  return <>{use}.{atk ? ` ${atk}` : ''}{lines}{atk || lines ? '.' : ''}</>
+  return <AttackWords state={state} declaration={declaration} />
+}
+
+/** A declared attack: the use at its target, its attack number when the table may read it, and its Defense lines. */
+function AttackWords({ state, declaration }: { state: CombatState; declaration: CombatDeclaration }) {
+  const atk = atkWords(declaration.frozen!)
+  const lines = declaration.lines.length ? lineWords(state, declaration) : null
+  return <><DeclaredUse state={state} declaration={declaration} />.<AttackTail atk={atk} lines={lines} /></>
+}
+
+/** " ATK 46; Defense 20 against Roy.": what follows the use, when there is anything. */
+function AttackTail({ atk, lines }: { atk: string | null; lines: ReactNode }) {
+  if (!atk) return lines ? <> {lines}.</> : null
+  return lines ? <> {atk}; {lines}.</> : <> {atk}.</>
+}
+
+/** "Disarm Wayne's Knife", "Clinch Wayne", "Swing the Bat at Wayne". */
+function DeclaredUse({ state, declaration }: { state: CombatState; declaration: CombatDeclaration }) {
+  const frozen = declaration.frozen!
+  const target = declaration.aim!.targetKey
+  const maneuver = frozen.choice.maneuver
+  if (maneuver === 'disarm') return <>{frozen.choice.name} <Name state={state} keyOf={target} />&apos;s {heldItemName(state, target, declaration.aim!.targetItemId)}</>
+  if (maneuver) return <>{maneuverVerb(maneuver, frozen.choice.name)} <Name state={state} keyOf={target} /></>
+  return <>{declaredUse(frozen)} at <Name state={state} keyOf={target} /></>
 }
 
 /** Every row keeps one height: name and tag above, the declaration cut to one line below, its whole sentence in the title. */

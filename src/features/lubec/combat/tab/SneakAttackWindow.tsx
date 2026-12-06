@@ -87,7 +87,7 @@ type ChoicesProps = { body: BodyProps; draft: AttackDraft; setDraft: (draft: Att
 function WindowChoices({ body, draft, setDraft, model }: ChoicesProps) {
   const declared = isRoundAttack(body.state, body.attack)
   const gone = attackGone(body.state, body.attack, body.sheet, body.fightId)
-  const weaponLocked = declared && !gone.weapon && !gone.position
+  const weaponLocked = lockedBy(declared, gone.weapon, gone.position)
   const choose = (next: AttackDraft) => setDraft(withHeldItem(next, body.state))
   return (
     <>
@@ -95,15 +95,20 @@ function WindowChoices({ body, draft, setDraft, model }: ChoicesProps) {
       maneuvers
       request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, hands: model.hands, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
       focusTarget targets={orderedTargets(body.state, body.attacker, model.targets, declaredAtAttacker(body.state, body.attacker))} targetNote={targetNote(body.state)} onInventory={body.onInventory}
-      targetLocked={declared && !gone.target && !gone.position} weaponLocked={weaponLocked}
+      targetLocked={lockedBy(declared, gone.target, gone.position)} weaponLocked={weaponLocked}
       onTarget={(key) => choose({ ...draft, targetKey: key })}
       onWeapon={(id) => choose(withOpenAttack(withWeapon(draft, body.sheet, id), body.sheet, model))}
       onAttack={(id) => choose({ ...draft, attackId: id })}
     />
-    {draft.weaponItemId === LUBEC_MANEUVER_ID && draft.attackId === 'disarm' ? <DisarmItemPicker state={body.state} targetKey={draft.targetKey} chosen={draft.targetItemId} disabled={weaponLocked} onItem={(itemId) => setDraft({ ...draft, targetItemId: itemId })} /> : null}
+    {isDisarmDraft(draft) ? <DisarmItemPicker state={body.state} targetKey={draft.targetKey} chosen={draft.targetItemId} disabled={weaponLocked} onItem={(itemId) => setDraft({ ...draft, targetItemId: itemId })} /> : null}
     </>
   )
 }
+
+/** A declared choice stays as declared unless what it named, or where the attacker stands, has gone. */
+const lockedBy = (declared: boolean, gone: boolean, moved: string | null): boolean => declared && !gone && !moved
+
+const isDisarmDraft = (draft: AttackDraft): boolean => draft.weaponItemId === LUBEC_MANEUVER_ID && draft.attackId === 'disarm'
 
 const showsRange = (model: AttackWindowModel): boolean => model.held && model.reading?.ranged === true
 

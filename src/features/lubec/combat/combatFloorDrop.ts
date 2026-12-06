@@ -6,7 +6,7 @@ import { lubecFloorDroppedToast } from '../gear/moveLabels'
 import { createCombatCommand } from './commandJournal'
 import { gmEnvelope } from './combatEnvelopes'
 import type { LubecLiveFight } from './combatWatch'
-import type { CombatEnvelope } from './engine/types'
+import type { Combatant, CombatEnvelope } from './engine/types'
 import type { CombatSend } from './useLubecCombatSend'
 
 // Where a Gear drop goes (R7.2): while the sheet is someone still in the live
@@ -50,12 +50,22 @@ export function combatFloorDrop(ordinary: LubecGearDrop, sheet: LubecRecordRef, 
     const { live } = context
     const dropper = fighting(live, sheet)
     if (!live || !dropper) return ordinary(item)
-    await context.settle()
-    const seen = { carrier: item.carrier, pocket: item.pocket ?? null, slot: item.slot ?? null }
-    const payload = { type: 'drop', itemId: item.id, seen }
-    const key = JSON.stringify([live.id, live.fight.state.stageInstanceId, dropper.key, 'drop', item.id])
-    const outcome = await context.send(key, () => createCombatCommand(dropEnvelope(context.scope, crypto.randomUUID(), live, dropper.key, dropper.interactionSequence), payload))
-    if (outcome.ok) return { ok: true, said: lubecFloorDroppedToast(item) }
-    return { ok: false, msg: outcome.reason === 'That fight stage is stale.' || outcome.reason === 'That fight is not live.' ? LATE : outcome.reason }
+    return dropOnFloor(item, live, dropper, context)
   }
 }
+
+/** The drop as a combat command, from exactly where the sheet shows the thing. */
+async function dropOnFloor(item: LubecItem, live: LubecLiveFight, dropper: Combatant, context: CombatFloorDropContext) {
+  await context.settle()
+  const seen = { carrier: item.carrier, pocket: item.pocket ?? null, slot: item.slot ?? null }
+  const payload = { type: 'drop', itemId: item.id, seen }
+  const key = JSON.stringify([live.id, live.fight.state.stageInstanceId, dropper.key, 'drop', item.id])
+  const outcome = await context.send(key, () => createCombatCommand(dropEnvelope(context.scope, crypto.randomUUID(), live, dropper.key, dropper.interactionSequence), payload))
+  if (outcome.ok) return { ok: true as const, said: lubecFloorDroppedToast(item) }
+  return { ok: false as const, msg: refusalWords(outcome.reason) }
+}
+
+/** A fight that moved on under the drop says so plainly; any other refusal as the fight gave it. */
+const refusalWords = (reason: string): string => (LATE_REASONS.has(reason) ? LATE : reason)
+
+const LATE_REASONS: ReadonlySet<string> = new Set(['That fight stage is stale.', 'That fight is not live.'])

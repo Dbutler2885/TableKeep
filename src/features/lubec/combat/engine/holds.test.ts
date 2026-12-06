@@ -84,6 +84,18 @@ describe('establishing a Clinch', () => {
     expect(() => act(approved, { type: 'declare', actor: ROY, aim: clinch })).toThrow('Wayne is already in a hold.')
   })
 
+  it('lets a target who cannot resist add nothing, and says why', () => {
+    let records = declaredRound(fight(), guard, { aim: clinch })
+    records = act(records, { type: 'roll', actor: ROY, aim: clinch, dice: [32] }).records
+    records = act(records, { type: 'defend', actor: HERO, by: player, split: { amount: 0 }, dice: [99] }).records
+    records = act(records, { type: 'strength', actor: ROY, dice: [21] }).records
+    const state = stateOf(records)
+    const out: CombatRecords = { ...records, fight: { ...records.fight!, state: { ...state, combatants: state.combatants.map((entry) => (entry.key === HERO ? { ...entry, unconscious: true } : entry)) } } }
+    const { plan } = act(out, { type: 'resist', actor: HERO })
+    expect(plan.fight.state.attack).toMatchObject({ step: 'grip', maneuver: { target: null, targetIdle: true, impact: 5 } })
+    expect(plan.logs[0]).toEqual({ event: 'Wayne is Unconscious and cannot resist.', actor: HERO })
+  })
+
   it('slips at Impact 0 with no hold for either side', () => {
     // Quality 3 + 2 - 5 (Wayne's 50 resists 5) = 0.
     const { plan } = royClinches([], { roll: [32], resist: 50 })

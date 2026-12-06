@@ -75,10 +75,26 @@ export function holdWords(pair: Pick<CombatPair, 'kind' | 'level' | 'row' | 'pin
 
 const HANDS_WORDS = ['No hands', 'One hand', 'Both hands'] as const
 
+/** What a row's pins do, by how many arms, in each kind's own word for it. */
+const PIN_WORDS: Readonly<Record<CombatPairKind, readonly string[]>> = {
+  clinch: ['', 'ties up one arm', 'pins both arms'],
+  ground: ['', 'traps one arm', 'pins both arms'],
+}
+
 /** "Both hands · chokes", "No hands · traps one arm": what a row takes, in the table's terms. */
 export function holdRowWords(row: CombatHoldRow): string {
-  const pins = row.pins === 2 ? ['pins both arms'] : row.pins === 1 ? [row.kind === 'ground' ? 'traps one arm' : 'ties up one arm'] : []
-  return [HANDS_WORDS[row.holderHands], ...(row.choke ? ['chokes'] : []), ...pins].join(' · ')
+  return [HANDS_WORDS[row.holderHands], row.choke ? 'chokes' : '', PIN_WORDS[row.kind][row.pins]].filter(Boolean).join(' · ')
+}
+
+/** A Hold Level as a command names it: a whole number from 1 to 99, or why not. */
+export function wholeHoldLevel(raw: unknown): number {
+  if (!Number.isSafeInteger(raw)) throw new Error('A Hold Level is a whole number from 1 to 99.')
+  return inHoldRange(raw as number)
+}
+
+function inHoldRange(level: number): number {
+  if (level < 1 || level > 99) throw new Error('A Hold Level is a whole number from 1 to 99.')
+  return level
 }
 
 /** "Holding" a Clinch's Held, "on top of" a Ground hold's Bottom. */

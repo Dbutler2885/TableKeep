@@ -413,4 +413,22 @@ describe('control listener', () => {
     expect(listeners.every((listener) => !listener.active)).toBe(true)
     expect(() => subscribeCombat(db, scope, () => undefined, () => undefined)()).not.toThrow()
   })
+
+  it('shows the GM a fight only once the GM\'s secrets are read, with them put back, and follows both documents', () => {
+    const seen: unknown[] = []
+    const state = { combatants: [], attack: { id: 'a', roll: { secret: 'r1', hit: true } } }
+    put('combatControl/current', { activeFightId: 'secret' })
+    put('combats/secret', { status: 'live', state })
+    const stop = subscribeCombat(db, scope, (value) => { seen.push(value && value.fight.state.attack) }, () => undefined, true)
+    // Both listeners answered at once: the secret put back where the table's copy names it.
+    expect(seen).toEqual([{ id: 'a', roll: { secret: 'r1', hit: true } }])
+    put('combats/secret/gmState/current', { entries: { r1: { roll: 27, quality: 3 } } })
+    emit('combats/secret/gmState/current')
+    expect(seen.at(-1)).toMatchObject({ id: 'a', roll: { roll: 27, quality: 3 } })
+    store.delete(`${root}/combats/secret`)
+    emit('combats/secret')
+    expect(seen.at(-1)).toBeNull()
+    stop()
+    expect(listeners.every((listener) => !listener.active)).toBe(true)
+  })
 })

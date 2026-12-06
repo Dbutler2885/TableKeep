@@ -64,17 +64,20 @@ function FullHandsKick({ request, onWeapon, readOnly, weaponLocked }: Omit<Hands
 }
 
 /** Hand cards choose an attack source. Inventory is a separate, explicit navigation action. */
+/** Picking a hand with something to use in it: that hand, and its weapon when it is not the one chosen already. */
+function pickHand(option: HandOption, chosen: string | undefined, setPickedHand: (hands: LubecHands) => void, onWeapon: (weaponId: string) => void): void {
+  if (option.weaponId === null) return
+  setPickedHand(option.hands)
+  if (option.weaponId !== chosen) onWeapon(option.weaponId)
+}
+
 export function LubecFightHands({ request, onInventory, onWeapon, readOnly, weaponLocked, maneuvers }: HandsProps) {
   const [pickedHand, setPickedHand] = useState<LubecHands>('left')
   const options = lubecFightCells(lubecCombatantGear(request.attacker), lubecCombatantWielder(request.attacker), lubecRequestHands(request)).map(handOption(request))
   const free = options.filter((option) => option.cell.kind === 'free')
   const freeHand = free.find((option) => option.hands === pickedHand) ?? free[0]
   const inventoryHand = options.find((option) => selectedHand(option, request.weaponItemId, freeHand)) ?? options[0]
-  const pick = (option: HandOption) => {
-    if (option.weaponId === null) return
-    setPickedHand(option.hands)
-    if (option.weaponId !== request.weaponItemId) onWeapon(option.weaponId)
-  }
+  const pick = (option: HandOption) => pickHand(option, request.weaponItemId, setPickedHand, onWeapon)
   return <div>
     <span className="label">Weapon</span>
     <div className="picks">{options.map((option) => <HandCard key={option.hands} option={option} selected={selectedHand(option, request.weaponItemId, freeHand)} readOnly={readOnly || weaponLocked} onPick={pick} />)}</div>

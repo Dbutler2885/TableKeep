@@ -1,6 +1,6 @@
 import { locName } from '../../../ruleSets/lubec/gear/gearRules'
 import { armorAbsorbed } from '../engine/attackFlow'
-import type { CombatAttack, CombatState } from '../engine/types'
+import type { CombatAttack, CombatManeuver, CombatState } from '../engine/types'
 import { isThrow, missWords } from './attackWords'
 import { tableName } from './resultSequence'
 
@@ -35,34 +35,43 @@ const BANNERS: Readonly<Record<string, (words: Words) => Banner>> = {
 
 /** A Break Free's headline: a Reversal, an escape from the ground, a Clinch broken, or a hold only loosened. */
 function breakFreeTitle(w: Words): string {
-  const { hold, grip } = w.attack.maneuver ?? {}
-  if (grip?.mode === 'reverse' && (hold?.level ?? 0) > 0) return `${w.attacker} reversed`
-  if ((hold?.level ?? 0) > 0) return 'Hold loosened'
-  return hold?.kind === 'ground' ? `${w.attacker} escaped` : `${w.attacker} broke free`
+  const maneuver = w.attack.maneuver!
+  if (levelLeft(maneuver) > 0) return maneuver.grip?.mode === 'reverse' ? `${w.attacker} reversed` : 'Hold loosened'
+  return maneuver.hold?.kind === 'ground' ? `${w.attacker} escaped` : `${w.attacker} broke free`
 }
 
-/** A maneuver's headline when it worked, by what it was. */
-function succeededTitle(w: Words): string {
-  switch (w.attack.frozen!.choice.maneuver) {
-    case 'clinch': return `Clinched: ${w.target}`
-    case 'pinMount': return `Pinned: ${w.target}`
-    case 'tighten': return 'Hold tightened'
-    case 'breakFree': return breakFreeTitle(w)
-    default: return `Disarmed: ${w.target}`
-  }
+/** The Hold Level a Break Free left, 0 when the hold is over. */
+const levelLeft = (maneuver: CombatManeuver): number => maneuver.hold?.level ?? 0
+
+/** A maneuver's headline when it worked, by what it was; anything else is a Disarm. */
+const SUCCEEDED: Readonly<Record<string, (w: Words) => string>> = {
+  clinch: (w) => `Clinched: ${w.target}`,
+  pinMount: (w) => `Pinned: ${w.target}`,
+  tighten: () => 'Hold tightened',
+  breakFree: breakFreeTitle,
 }
 
-/** A maneuver's headline when Impact came to nothing, by what it was; Break Free reaches Strength only with Quality left, so it always takes something off. */
-function failedTitle(w: Words): string {
-  switch (w.attack.frozen!.choice.maneuver) {
-    case 'clinch': return `${w.target} slips free`
-    case 'pinMount': return `${w.target} squirms out`
-    case 'tighten': return 'No tighter'
-    case 'tripThrow': return `${w.target} keeps their feet`
-    case 'tackle': return w.attack.maneuver?.wipeout ? `${w.attacker} wipes out` : `${w.target} keeps their feet`
-    default: return `${w.target} keeps hold`
-  }
+const succeededTitle = (w: Words): string => (SUCCEEDED[maneuverOf(w)] ?? disarmedTitle)(w)
+const disarmedTitle = (w: Words): string => `Disarmed: ${w.target}`
+
+/** A takedown that came to nothing: the target is still standing. */
+const keepsFeet = (w: Words): string => `${w.target} keeps their feet`
+
+/**
+ * A maneuver's headline when Impact came to nothing, by what it was; anything else is a Disarm. Break Free reaches
+ * Strength only with Quality left, so it always takes something off.
+ */
+const FAILED: Readonly<Record<string, (w: Words) => string>> = {
+  clinch: (w) => `${w.target} slips free`,
+  pinMount: (w) => `${w.target} squirms out`,
+  tighten: () => 'No tighter',
+  tripThrow: keepsFeet,
+  tackle: (w) => (w.attack.maneuver?.wipeout ? `${w.attacker} wipes out` : keepsFeet(w)),
 }
+
+const failedTitle = (w: Words): string => (FAILED[maneuverOf(w)] ?? keptHold)(w)
+const keptHold = (w: Words): string => `${w.target} keeps hold`
+const maneuverOf = (w: Words): string => w.attack.frozen!.choice.maneuver ?? ''
 
 /** Impact armor brought to 0 says how much the armor took; a table row with no wound keeps the plain words. */
 function noWoundWords(attack: CombatAttack): string {
@@ -73,11 +82,13 @@ function noWoundWords(attack: CombatAttack): string {
 
 /** "Roy Carver is Out", both names when a Headshot puts the thrower out too, or the wound when the target stays in. */
 function woundedTitle(w: Words): string {
-  if (w.targetOut && w.out) return `${w.target} and ${w.attacker} are Out`
-  if (w.targetOut) return `${w.target} is Out`
-  if (w.attack.maneuver?.slam) return `${w.attack.frozen!.choice.maneuver === 'tackle' ? 'Tackled' : 'Taken down'}: ${w.target}`
+  if (w.targetOut) return w.out ? `${w.target} and ${w.attacker} are Out` : `${w.target} is Out`
+  if (w.attack.maneuver?.slam) return slamTitle(w)
   return `${w.target}: ${w.attack.row!.severity} wound`
 }
+
+/** "Tackled: Wayne", "Taken down: Wayne": a Slam's headline when the target stays in. */
+const slamTitle = (w: Words): string => `${maneuverOf(w) === 'tackle' ? 'Tackled' : 'Taken down'}: ${w.target}`
 
 function wordsOf(state: CombatState, attack: CombatAttack): Words {
   const attacker = state.combatants.find((entry) => entry.key === attack.attackerKey)!

@@ -45,11 +45,16 @@ export function completeAim(draft: AttackDraft): CombatAim | null {
 
 /** A Disarm keeps its named item while the target still holds it, else takes the first thing they hold; anything else names none. */
 export function withHeldItem(draft: AttackDraft, state: CombatState): AttackDraft {
-  if (!namesItem(draft)) return draft.targetItemId == null ? draft : { ...draft, targetItemId: null }
-  const held = state.combatants.find((entry) => entry.key === draft.targetKey)?.held ?? []
+  if (!namesItem(draft)) return withoutItem(draft)
+  const held = heldBy(state, draft.targetKey)
   const kept = held.some((entry) => entry.itemId === draft.targetItemId)
   return kept ? draft : { ...draft, targetItemId: held[0]?.itemId ?? null }
 }
+
+/** Anything but a Disarm names no item. */
+const withoutItem = (draft: AttackDraft): AttackDraft => (draft.targetItemId == null ? draft : { ...draft, targetItemId: null })
+
+const heldBy = (state: CombatState, key: string | null) => state.combatants.find((entry) => entry.key === key)?.held ?? []
 
 /** Key order is not part of an aim: Firestore hands maps back sorted. */
 export const sameAim = (a: CombatAim | null | undefined, b: CombatAim | null): boolean =>

@@ -2,7 +2,7 @@ import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecor
 import { lubecCombatantKey, lubecCombatantRecord, type LubecCombatant } from '../../fight/lubecFightRequest'
 import { combatAttackReading, type CombatAttackSkill } from '../engine/attackMath'
 import { combatOpponents } from '../engine/attackParty'
-import { combatInputModifiers } from '../engine/inputModifiers'
+import { combatInputModifiers, type CombatInputRound } from '../engine/inputModifiers'
 import { lubecFightAttack } from '../../fight/lubecFightWeapons'
 import { combatFightingTraining } from '../engine/attackMath'
 import { evasionFor } from '../engine/evasion'
@@ -130,12 +130,37 @@ export function holdRefuser(state: CombatState, attacker: Combatant, sheet: Lube
   if (!target) return () => null
   const targetKey = lubecCombatantKey(target)
   return (attack, weaponItemId) => {
-    const weapon = attack.maneuver ? LUBEC_MANEUVER_ID : weaponItemId ?? LUBEC_FISTICUFFS_ID
-    const item = sheet.gear.items.find((entry) => entry.id === weapon) ?? null
-    const words = holdRefusal(state, attacker, { targetKey, weaponItemId: weapon, attackId: attack.id, defense: null }, attack, item)
-      ?? (freshGrab(state, attacker.key, attack.maneuver) ? clinchHandsRefusal(attacker.name, freeHands(sheet.gear, hands).length) : null)
+    const words = holdWords({ state, attacker, sheet, targetKey, hands }, attack, weaponItemId)
     return words ? { words, brief: HOLD_BRIEF } : null
   }
+}
+
+type HoldRead = { state: CombatState; attacker: Combatant; sheet: LubecCharacterSheet; targetKey: string; hands: LubecHandLimits }
+
+/** Why the attacker's hold, or their want of a free hand for a fresh grab, rules out this use at the target. */
+function holdWords({ state, attacker, sheet, targetKey, hands }: HoldRead, attack: LubecAttackChoice, weaponItemId: string | null | undefined): string | null {
+  const weapon = weaponOf(attack, weaponItemId)
+  const item = sheet.gear.items.find((entry) => entry.id === weapon) ?? null
+  const refusal = holdRefusal(state, attacker, { targetKey, weaponItemId: weapon, attackId: attack.id, defense: null }, attack, item)
+  if (refusal) return refusal
+  return freshGrab(state, attacker.key, attack.maneuver) ? clinchHandsRefusal(attacker.name, freeHands(sheet.gear, hands).length) : null
+}
+
+/** A maneuver is made with no weapon; anything else with the weapon named, or Fisticuffs. */
+const weaponOf = (attack: LubecAttackChoice, weaponItemId: string | null | undefined): string => (attack.maneuver ? LUBEC_MANEUVER_ID : weaponItemId ?? LUBEC_FISTICUFFS_ID)
+
+const isProne = (state: CombatState, target: LubecCombatant | null, context: CombatInputRound): boolean => target !== null && targetPosture(state, target, context) === 'prone'
+
+/** Why the chosen use is refused now, or null. */
+function refusalOf(reading: { choice?: LubecAttackChoice | null } | null, aim: CombatAim | null, refuseAttack: LubecAttackRefusal): string | null {
+  if (!reading?.choice) return null
+  return refuseAttack(reading.choice, aim?.weaponItemId)?.words ?? null
+}
+
+/** The opponent a Defense line is held against: the target when a line may be, else the first who may. */
+export function lineAgainstOf(defendable: readonly Combatant[], targetKey: string | null): string | null {
+  if (defendable.some((entry) => entry.key === targetKey)) return targetKey
+  return defendable[0]?.key ?? null
 }
 
 /** Every rule the picker asks of a use: where the fighters are, then any hold. */
@@ -168,17 +193,17 @@ export function attackWindowModel({ state, fightId, attack, attacker, roster, sh
   const opponents = combatOpponents(state, attacker)
   const targets = postureTargets(state, attacker, opponents.map((entry) => combatFightCombatant(entry, roster)).filter(readable), sheet, context)
   const target = windowTarget(targets, draft.targetKey)
-  const targetDown = target !== null && targetPosture(state, target, context) === 'prone'
+  const targetDown = isProne(state, target, context)
   const hands = combatFighterHands(state, attacker.key, sheet, context)
   const reading = windowReading(attack, aim, sheet, context, combatFightingTraining(sheet) || targetDown, hands)
   const range = heldRange(attack, held)
   const ready = rollReady(attack, aim, reading) && (!isRoundAttack(state, attack) || held)
   const evasion = heldEvasion(state, attack, held)
   const refuseAttack = bothRefusers(postureRefuser(state, attacker, sheet, target, context), holdRefuser(state, attacker, sheet, target, hands))
-  const refusal = reading?.choice ? refuseAttack(reading.choice, aim?.weaponItemId)?.words ?? null : null
+  const refusal = refusalOf(reading, aim, refuseAttack)
   const split = refusal ? null : windowSplit(reading, target, draft, range, evasion)
   const defendable = opponents.filter((entry) => outsiderLineRefusal(state, attacker.key, entry.key) === null)
-  const lineAgainst = defendable.some((entry) => entry.key === draft.targetKey) ? draft.targetKey : defendable[0]?.key ?? null
+  const lineAgainst = lineAgainstOf(defendable, draft.targetKey)
   return { aim, held, reading, range, evasion, opponents: defendable, lineAgainst, targets, target, targetDown, refuseAttack, refusal, ready: ready && refusal === null, split, reach: reachReminder(state, attacker.key, draft.targetKey, reading), hands }
 }
 
