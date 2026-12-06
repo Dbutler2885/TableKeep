@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { LUBEC_SLAM_TABLE, lubecSlamRow } from '../../../ruleSets/lubec/woundTables/slam'
 import { act, DALE, declaredRound, HERO, maneuver, player, ROY, settledFight, sheetOf, sock, stateOf, withHold } from './grappleFixtures'
-import { combatSlam } from './takedowns'
+import { combatSlam } from './slam'
 import { pairOf } from './pairs'
 import type { CombatAttack, CombatRecords } from './types'
 

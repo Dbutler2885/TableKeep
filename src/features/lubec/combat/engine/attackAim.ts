@@ -9,7 +9,7 @@ import { isRoundAttack } from './roundAttacks'
 import type { CombatAim, CombatAttack, CombatCommand, Combatant, CombatFight, CombatFrozenAim, CombatHandler, CombatPlan, CombatSheet, CombatState } from './types'
 import { combatMayKick, requirePostureAllows } from './posture'
 import { requireAimItem } from './maneuvers'
-import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal, outsiderLineRefusal, STARTS_HOLD } from './pairs'
+import { clinchHandsRefusal, combatFighterHands, freeHands, freshGrab, holdRefusal, outsiderLineRefusal } from './pairs'
 import { combatantKey } from './inputs'
 import type { CombatInputRound } from './inputModifiers'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
@@ -84,7 +84,7 @@ export function requireHoldAllows(state: CombatState, attacker: Combatant, aim: 
   const item = record.sheet.gear.items.find((entry) => entry.id === aim.weaponItemId) ?? null
   const refusal = holdRefusal(state, attacker, aim, choice, item)
   if (refusal) throw new Error(refusal)
-  if (!STARTS_HOLD.has(choice.maneuver ?? '')) return
+  if (!freshGrab(state, attacker.key, choice.maneuver)) return
   const hands = clinchHandsRefusal(attacker.name, freeHands(record.sheet.gear, combatFighterHands(state, attacker.key, record.sheet, context)).length)
   if (hands) throw new Error(hands)
 }

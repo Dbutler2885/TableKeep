@@ -110,6 +110,7 @@ const attackId = (request: LubecFightRequest, attacks: readonly LubecAttackChoic
 const MANEUVER_WORDS: Readonly<Record<string, string>> = {
   disarm: 'Knock it loose',
   clinch: 'Grab and hold',
+  tackle: 'Take them down with you',
   tripThrow: 'Put them down',
   pinMount: 'Pin them on the ground',
   tighten: 'Squeeze harder',

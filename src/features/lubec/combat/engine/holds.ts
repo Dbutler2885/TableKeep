@@ -10,16 +10,20 @@ import type { CombatEntropy } from './commandEntropy'
 import { HANDS, holdRow, holdWords, levelFor, rowsAt, rowsOf, tierOf, type CombatHoldRow } from './holdRows'
 import { combatHands, type CombatInputRound } from './inputModifiers'
 import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
-import { combatPairs, droppableHands, freeHands, pairOf } from './pairs'
-import type { CombatAttack, CombatChoke, CombatFight, CombatGripMode, CombatHand, CombatHandler, CombatManeuver, CombatPair, CombatPairKind, CombatPlan, CombatState } from './types'
+import { downByFight } from './grounded'
+import { combatPairs, droppableHands, freeHands, pairOf, withoutPairBetween } from './pairs'
+import { landSlam, slamWords } from './slam'
+import type { CombatAttack, CombatChoke, CombatFight, CombatGripMode, CombatHand, CombatHandler, CombatManeuver, CombatPair, CombatPairKind, CombatPlan, CombatSlam, CombatState } from './types'
 
 // What a hold maneuver does once its rolls are in (R4.2, R4.4-R4.7). A new
 // Clinch or Pin / Mount, and a Tighten or Break Free that lands in a row asking
 // something of its holder, waits for the holder's grip: the row they take, any
 // arm they pin, and any free drop the row's hands need (R2.3). A weaker row
 // records the top of its band; a Tighten never lowers the hold. A Break Free
-// that takes a Ground hold below 0 waits for Bottom to Escape or Reverse.
-// Everything else commits as the last roll lands.
+// that takes a Ground hold below 0 waits for Bottom to Escape or Reverse. A
+// landed Tackle waits for the tackler's grip at its Slam's adjusted number, and
+// its Slam row lands as the grip is taken. Everything else commits as the last
+// roll lands.
 
 /** One row the holder may take, the Hold Level it records, and what it needs dropped first (null: no usable hands for it). */
 export type CombatGripOption = { row: string; label: string; level: number; pins: 0 | 1 | 2; drop: string[] | null }
@@ -111,11 +115,6 @@ export function chokeLogs(before: CombatPair | null, after: CombatPair | null, s
   return []
 }
 
-/** On the ground in a hold: Top goes down with Bottom, by the hold rather than a card, until they Stand (R4.1, R4.4). */
-function grounded(state: CombatState, key: string): CombatState {
-  return { ...state, combatants: state.combatants.map((entry) => (entry.key === key && !entry.prone && !entry.grounded ? { ...entry, grounded: true as const } : entry)) }
-}
-
 /** "Hold Level 2 → 5", or the new hold's level. */
 const levelWords = (hold: NonNullable<CombatManeuver['hold']>): string =>
   (hold.before === undefined ? `Hold Level ${hold.level}` : `Hold Level ${hold.before} → ${hold.level}`)
@@ -155,6 +154,16 @@ export function settleNewHold(state: CombatState, attack: CombatAttack, impact: 
   }
   return { state: gripStep(state, attack, impact, attack.attackerKey, 'new', impact, kind), logs: [] }
 }
+
+/**
+ * A landed Tackle (R4.3): the tackler's grip comes next, offered up to the Slam's adjusted number, which is also the
+ * Ground Hold Level it starts at; a weaker grip records a lower level and leaves the Slam row as it was read.
+ */
+export function tackleGripStep(state: CombatState, attack: CombatAttack, impact: number, slam: CombatSlam): CombatState {
+  return gripStep(state, { ...attack, maneuver: { ...attack.maneuver, slam } }, slam.adjusted, attack.attackerKey, 'new', impact, 'ground')
+}
+
+const isTackle = (attack: CombatAttack): boolean => attack.frozen?.choice.maneuver === 'tackle'
 
 /** A Tighten (R4.7): positive Impact adds to the Hold Level; nothing else changes the hold. A new row waits on the grip. */
 export function settleTighten(state: CombatState, attack: CombatAttack, impact: number): { state: CombatState; logs: CombatLog[] } {
@@ -248,8 +257,8 @@ export function gripChoices(state: CombatState, attack: CombatAttack, sheet: Lub
   const limits = combatHands(sheet, context)
   const free = freeHands(sheet.gear, limits)
   const options = gripOptions({ kind, mode, rolled: level, current, free, droppable: droppableHands(sheet.gear, limits) })
-  // Escape: always Bottom's other branch of an overshoot, and the way out of a step down no hand can take (R4.5).
-  const escape = mode === 'reverse' || (mode === 'step' && options.every((option) => option.drop === null))
+  // Escape: always Bottom's other branch of an overshoot, and the way out of a step down or a Tackle no hand can take (R2.3, R4.5).
+  const escape = mode === 'reverse' || ((mode === 'step' || isTackle(attack)) && options.every((option) => option.drop === null))
   return { mode, kind, current, existing, limits, free, options, escape }
 }
 
@@ -289,6 +298,7 @@ const grip: CombatHandler = (command, records, authority, entropy) => {
   const { mode, kind, current, existing, limits, free, options, escape } = gripChoices(fight.state, attack, record!.sheet, { fightId: command.envelope.fightId, round: fight.state.round })
   if (command.payload.row === 'escape') {
     if (!escape) throw new Error('Choose one of the holds offered.')
+    if (isTackle(attack)) return tackleLanding(fight, attack, null, [], entropy)
     const state = escaped(fight.state, attack, existing!, holderKey)
     return { fight: { ...fight, state } as CombatFight, items: [], logs: [{ event: state.attack!.maneuver!.result!, actor: holderKey }, ...chokeLogs(existing, null, fight.state)] }
   }
@@ -306,15 +316,40 @@ const grip: CombatHandler = (command, records, authority, entropy) => {
   }
   const pair = withChoke(current, made, fight.state.round, entropy)
   const hold = { ...(existing ? { before: existing.level } : {}), level: pair.level, row: pair.row }
+  const dropLogs: CombatLog[] = dropped.names.map((name) => ({ event: `${holder.name} dropped the ${name} on the Floor, free, to take the hold.`, actor: holderKey }))
+  if (isTackle(attack)) {
+    const plan = tackleLanding({ ...fight, state: dropped.state } as CombatFight, attack, pair, dropLogs, entropy)
+    return chosen.drop.length ? { ...plan, sheets: [{ selection: { kind: holder.kind, sheetId: holder.sheetId }, gear: dropped.gear }] } : plan
+  }
   const result = gripResult(fight.state, mode, pair, hold)
   // A Reversal ends Bottom's old hold in the same commit; a Ground hold puts Top down with Bottom.
   const unpaired = mode === 'reverse' ? withoutPair(dropped.state, existing!) : dropped.state
-  const placed = kind === 'ground' ? grounded(unpaired, holderKey) : unpaired
+  const placed = kind === 'ground' ? downByFight(unpaired, holderKey) : unpaired
   // The grip stays on the closed attack, so the table can still read which choice it was.
   const state = closeWith(withPair(placed, pair), attack, 'succeeded', { hold, result, grip: attack.maneuver!.grip })
-  const dropLogs: CombatLog[] = dropped.names.map((name) => ({ event: `${holder.name} dropped the ${name} on the Floor, free, to take the hold.`, actor: holderKey }))
   const plan: CombatPlan = { fight: { ...fight, state } as CombatFight, items: [], logs: [...dropLogs, { event: result, actor: holderKey }, ...chokeLogs(existing, pair, fight.state)] }
   return chosen.drop.length ? { ...plan, sheets: [{ selection: { kind: holder.kind, sheetId: holder.sheetId }, gear: dropped.gear }] } : plan
+}
+
+/**
+ * A Tackle's grip taken (R4.3): any Clinch between the two gives way to the Ground hold, or to nothing when no hand
+ * could take one, both go down, and the Slam row read at the Tackle's Impact lands on the target as a wound.
+ */
+function tackleLanding(fight: CombatFight, attack: CombatAttack, pair: CombatPair | null, dropLogs: CombatLog[], entropy: CombatEntropy): CombatPlan {
+  const { holderKey } = attack.maneuver!.grip!
+  const heldKey = attack.aim!.targetKey
+  const slam = attack.maneuver!.slam!
+  const unpaired = withoutPairBetween(fight.state, holderKey, heldKey)
+  const down = downByFight(downByFight(pair ? withPair(unpaired, pair) : unpaired, holderKey), heldKey)
+  const holder = nameOf(fight.state, holderKey)
+  const held = nameOf(fight.state, heldKey)
+  const hold = pair ? { level: pair.level, row: pair.row, kind: pair.kind } : { level: 0, row: null, kind: 'ground' as const }
+  // The grip's words are the hold; the Slam has its own card and line.
+  const result = pair ? `${holder} tackled ${held}: ${holdWords(pair)}.` : `${holder} took ${held} down with no hand to hold on: both are down, unheld.`
+  const tackled: CombatAttack = { ...attack, repair: null, maneuver: { ...attack.maneuver, hold, grip: attack.maneuver!.grip } }
+  const landed = landSlam({ ...fight, state: down }, tackled, slam, result, entropy)
+  const logs: CombatLog[] = [...dropLogs, { event: result, actor: holderKey }, { event: `Taken down: ${slamWords(slam)}.`, actor: holderKey }, ...chokeLogs(null, pair, fight.state)]
+  return { fight: landed, items: [], logs }
 }
 
 /** The hold maneuvers whose rolls read the hold their attacker is in. */

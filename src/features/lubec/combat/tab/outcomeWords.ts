@@ -12,7 +12,9 @@ const lands = (words: Words) => (words.thrown ? ` The ${words.item} lands on the
 
 /** The mock-up's endBanner for each way an attack closes: the outcome banner's and the Results card's words. */
 const BANNERS: Readonly<Record<string, (words: Words) => Banner>> = {
-  miss: (w) => ({ tone: '', title: 'A miss', text: missWords(w.attacker, w.attack.frozen!) }),
+  miss: (w) => (w.attack.maneuver?.wipeout
+    ? { tone: 'out', title: `${w.attacker} wipes out`, text: w.attack.maneuver.result! }
+    : { tone: '', title: 'A miss', text: missWords(w.attacker, w.attack.frozen!) }),
   dodged: (w) => ({ tone: 'safe', title: 'Dodged', text: `${w.target} stops it.${lands(w)} ${w.attacker} is not Out.` }),
   dropped: (w) => ({ tone: 'safe', title: 'Dodged', text: `${w.target} could not hold it, but the throw is still a dodge. The ${w.item} lands on the Floor and ${w.attacker} is not Out.` }),
   caught: (w) => (w.out
@@ -57,6 +59,7 @@ function failedTitle(w: Words): string {
     case 'pinMount': return `${w.target} squirms out`
     case 'tighten': return 'No tighter'
     case 'tripThrow': return `${w.target} keeps their feet`
+    case 'tackle': return w.attack.maneuver?.wipeout ? `${w.attacker} wipes out` : `${w.target} keeps their feet`
     default: return `${w.target} keeps hold`
   }
 }
@@ -72,7 +75,7 @@ function noWoundWords(attack: CombatAttack): string {
 function woundedTitle(w: Words): string {
   if (w.targetOut && w.out) return `${w.target} and ${w.attacker} are Out`
   if (w.targetOut) return `${w.target} is Out`
-  if (w.attack.maneuver?.slam) return `Taken down: ${w.target}`
+  if (w.attack.maneuver?.slam) return `${w.attack.frozen!.choice.maneuver === 'tackle' ? 'Tackled' : 'Taken down'}: ${w.target}`
   return `${w.target}: ${w.attack.row!.severity} wound`
 }
 

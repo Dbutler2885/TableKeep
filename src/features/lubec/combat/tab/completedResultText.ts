@@ -1,6 +1,6 @@
 import { locName } from '../../../ruleSets/lubec/gear/gearRules'
 import { armorAbsorbed } from '../engine/attackFlow'
-import { slamWords } from '../engine/takedowns'
+import { slamWords } from '../engine/slam'
 import type { CombatAttack, CombatImpact } from '../engine/types'
 import { rollText } from './attackDraft'
 import { attackVerdict } from './attackWords'

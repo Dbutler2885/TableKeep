@@ -6,7 +6,7 @@ import type { LubecGear } from '../../../ruleSets/lubec/gear/gearRecord'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
 import { readCombatAim, repairPlan, requireHoldAllows } from './attackAim'
 import { releaseState } from './holds'
-import { combatFighterHands, freeHands, holdAttackSources, outsidePair, outsiderLineRefusal, shieldsHolder, STARTS_HOLD } from './pairs'
+import { combatFighterHands, freeHands, freshGrab, holdAttackSources, outsidePair, outsiderLineRefusal, shieldsHolder } from './pairs'
 import { combatAttackResult, type CombatAttackResult } from './attackMath'
 import { attackAt, attackRepair, combatantOf, combatOpponent, combatSheetOf, requireOpponent } from './attackParty'
 import type { CombatLog, CombatRollBreakdown } from './combatFeedback'
@@ -21,6 +21,7 @@ import { declaredPostureRefusal, weaponInHand } from './chooseAgain'
 import { evasionFor } from './evasion'
 import { isPrivateSide, privateRollLog } from './maneuvers'
 import { checkSplit } from './splitRepair'
+import { isWipeoutMiss, wipedOut, wipeoutWords } from './takedowns'
 import { betterAttack, calledSources, combatAttackActions, combatRollMode, combatTaskPenalty, modeRecord, rollWithMode } from './combatModes'
 import type { CombatAttack, CombatCommand, Combatant, CombatEvasion, CombatFight, CombatFrozenAim, CombatHandler, CombatPlan, CombatSheet, CombatState } from './types'
 
@@ -44,7 +45,7 @@ function spend(gear: LubecGear, weaponItemId: string, choice: LubecAttackChoice,
 
 function requireStillLegal(state: CombatState, record: CombatSheet, attack: CombatAttack, context: { fightId: string; round: number }) {
   if (!weaponInHand(record, attack.aim!, context)) throw new Error('That weapon is no longer in hand. Choose again.')
-  if (STARTS_HOLD.has(attack.frozen!.choice.maneuver ?? '')) requireHoldAllows(state, combatantOf(state, attack.attackerKey), attack.aim!, attack.frozen!.choice, record, context)
+  if (freshGrab(state, attack.attackerKey, attack.frozen!.choice.maneuver)) requireHoldAllows(state, combatantOf(state, attack.attackerKey), attack.aim!, attack.frozen!.choice, record, context)
   const position = declaredPostureRefusal(state, attack, { sheets: [record] }, context)
   if (position) throw new Error(`${position} Choose again.`)
 }
@@ -145,6 +146,11 @@ function rolledState(state: CombatState, attack: CombatAttack, result: CombatAtt
   const spent = { ...state, combatants: spentOnce(state, attack.attackerKey), ...reachSpent(state, attack) }
   const rolled = { ...attack, roll: result, detached, repair: null }
   if (!result.hit) {
+    // A Tackle's missed double wipes the tackler out (R4.3).
+    if (isWipeoutMiss(attack, result)) {
+      const name = combatantOf(state, attack.attackerKey).name
+      return closeAttack(wipedOut(spent, attack.attackerKey).state, { ...rolled, maneuver: { result: `${name} misses on a double. ${wipeoutWords(name)}`, wipeout: true } }, 'miss')
+    }
     const heldKey = shieldedKey(state, attack)
     if (!heldKey) return closeAttack(spent, rolled, 'miss')
     // One hit at Quality 0 on Held, who defends with their own line against this attacker; no new roll.
@@ -189,10 +195,11 @@ function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
   const result: CombatAttackResult = { ...rolled.kept, ...modeRecord(mode, rolled.dice) }
   const log = rollLog(state, attacker, target, frozen, { result, evasion, breakdown: { name: 'Attack number', target: attackNumber, parts: [...frozenParts(frozen), ...rollParts(attack, evasion, task)] } })
   const next = rolledState(state, { ...attack, evasion }, result, spent.detached, entropy)
+  const wiped = next.attack?.maneuver?.wipeout ? [{ event: next.attack.maneuver.result!, actor: attacker.key }, ...wipedOut(state, attacker.key).logs] : []
   const shield: CombatLog[] = next.attack?.shield ? [{ event: `Human Shield: ${attacker.name}'s miss at ${target.name} lands on ${combatantOf(state, next.attack.aim!.targetKey).name} at Quality 0.`, actor: attacker.key }] : []
   return {
     fight: { ...fight, state: next }, items: [],
-    logs: [isPrivateSide(state, attack, attacker.key) ? privateRollLog(log) : log, ...shield],
+    logs: [isPrivateSide(state, attack, attacker.key) ? privateRollLog(log) : log, ...shield, ...wiped],
     sheets: spent.gear ? [{ selection: { kind: attacker.kind, sheetId: attacker.sheetId }, gear: spent.gear }] : [],
   }
 }

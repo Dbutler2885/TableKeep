@@ -37,7 +37,8 @@ const SHOWN: Readonly<Record<ResultStep, (attack: CombatAttack) => boolean>> = {
   check: (attack) => attack.row?.check != null,
   contest: (attack) => isManeuverAttack(attack) && (attack.maneuver?.attacker != null || attack.step === 'strength' || attack.step === 'resist'),
   grip: (attack) => attack.maneuver?.grip != null,
-  slam: (attack) => attack.maneuver?.slam != null,
+  // A Tackle's Slam lands once its grip is taken, so its card waits for the grip.
+  slam: (attack) => attack.maneuver?.slam != null && (attack.closed || attack.step !== 'grip'),
 }
 
 /** The cards reached so far: every step that happened or is waiting now. */
@@ -56,7 +57,7 @@ const LATER: Readonly<Record<string, readonly string[]>> = {
 }
 
 export function stillToCome(attack: CombatAttack): string | null {
-  const later = attack.closed ? undefined : LATER[attack.step]
+  const later = attack.closed ? undefined : attack.step === 'grip' && attack.maneuver?.slam ? [STEP_NAMES.slam, 'the result'] : LATER[attack.step]
   return later ? `Still to come: ${later.join(', ')}` : null
 }
 

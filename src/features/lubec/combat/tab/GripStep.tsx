@@ -20,6 +20,8 @@ function gripWhy(state: CombatState, attack: CombatAttack): string {
   if (mode === 'reverse') return `Break Free went ${level} past 0. ${holder} escapes, leaving both down and unheld, or reverses onto ${nameOf(state, attack.aim!.targetKey)} at Hold Level ${level} or a weaker hold.`
   if (mode === 'step') return `Break Free left Hold Level ${level}. ${holder} picks which hold it is now.`
   if (mode === 'tighten') return `Tighten reached Hold Level ${level}. ${holder} picks the hold; it never gets weaker.`
+  const slam = attack.maneuver!.slam
+  if (slam) return `Slam ${level}. ${holder} lands on top at Hold Level ${level}, or takes a weaker hold, which records a lower Hold Level. ${slam.row} stands either way.`
   return `Impact ${level}. ${holder} takes that hold, or a weaker one, which records a lower Hold Level.`
 }
 

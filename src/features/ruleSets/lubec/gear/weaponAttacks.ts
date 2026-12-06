@@ -1,7 +1,7 @@
 import type { LubecItem, LubecWoundKind } from './gearRecord'
 
 /** A declared melee maneuver: an opposed Strength contest after the ordinary Handle roll and Defense, never a strike. */
-export type LubecManeuverId = 'disarm' | 'clinch' | 'tripThrow' | 'pinMount' | 'tighten' | 'release' | 'breakFree'
+export type LubecManeuverId = 'disarm' | 'clinch' | 'tackle' | 'tripThrow' | 'pinMount' | 'tighten' | 'release' | 'breakFree'
 
 export type LubecAttackChoice = {
   id: string
@@ -68,6 +68,7 @@ const maneuver = (id: LubecManeuverId, name: string): LubecAttackChoice =>
 export const LUBEC_MANEUVERS: Readonly<Record<LubecManeuverId, LubecAttackChoice>> = {
   disarm: maneuver('disarm', 'Disarm'),
   clinch: maneuver('clinch', 'Clinch'),
+  tackle: maneuver('tackle', 'Tackle'),
   tripThrow: maneuver('tripThrow', 'Trip / Throw'),
   pinMount: maneuver('pinMount', 'Pin / Mount'),
   tighten: maneuver('tighten', 'Tighten'),

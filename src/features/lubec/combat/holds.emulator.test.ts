@@ -200,6 +200,48 @@ describe('a player\'s Trip / Throw, through the transaction (R4.3, A02, A03)', (
   })
 })
 
+describe('a player\'s Tackle, through the transaction (R4.3, A02, A03)', () => {
+  const tackle = { targetKey: ROY, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'tackle', defense: null }
+  const punch = { targetKey: HERO, weaponItemId: 'fisticuffs', attackId: 'punch', defense: null }
+
+  it('takes Roy down under Wayne with one number for the Slam and the hold, lands S3 on Roy\'s sheet before his turn, and replays the grip from its receipt', async () => {
+    await toWayneTurn(tackle, punch)
+    // A fresh grab with the knife in one hand: Disadvantage, both dice reading Quality 1. Roy has no Defense line;
+    // Wayne's Strength adds 2 and Roy resists nothing: raw 3, no armor, S3 Winded and Ground 3.
+    const rolled = await seeded('player', 'roll-hero', HERO, { type: 'roll', aim: tackle }, { attack: [between(10, 19), between(10, 19)] })
+    expect(rolled.outcome).toMatchObject({ ok: true })
+    expect((await readFight(as('player'))).state.attack!.roll).toMatchObject({ mode: 'disadvantage', because: expect.stringContaining('Grabbing with one free hand') })
+    expect((await seeded('player', 'strength-hero', HERO, { type: 'strength' }, { 'maneuver-strength': [between(20, 29)] })).outcome).toMatchObject({ ok: true })
+    expect((await seeded('gm', 'resist-roy', ROY, { type: 'resist' }, { 'maneuver-resist': [between(90, 100)] })).outcome).toMatchObject({ ok: true })
+    const gripping = (await readFight(as('player'))).state
+    expect(gripping.attack).toMatchObject({ step: 'grip', maneuver: { impact: 3, slam: { adjusted: 3, row: 'S3' }, grip: { level: 3, holderKey: HERO, mode: 'new', kind: 'ground' } } })
+    expect(gripping.woundOutbox).toEqual([])
+    // The grip is Wayne's own; Mounted traps Roy's right arm and keeps the knife in Wayne's hand.
+    const mounted = await command(as('player'), 'grip-hero', HERO, { type: 'grip', row: 'G2', pin: 'right', drop: [] })
+    const first = await commit(as('player'), mounted, 'player')
+    expect(first).toMatchObject({ ok: true })
+    expect(await commit(as('player'), mounted, 'player')).toEqual(first)
+    for (const uid of ['player', 'gm']) {
+      const { state } = await readFight(as(uid))
+      expect(state.pairs).toEqual([expect.objectContaining({ kind: 'ground', holderKey: HERO, heldKey: ROY, level: 3, row: 'G2', pinned: ['right'] })])
+      expect(state.combatants.find((entry) => entry.key === HERO)).toMatchObject({ grounded: true })
+      expect(state.lastAttack ?? state.attack).toMatchObject({ outcome: 'wounded', row: { name: 'Winded' }, maneuver: { result: 'Wayne tackled Roy Carver: Ground 3 · Mounted (right arm trapped).' } })
+    }
+    expect(await handsOf('player')).toEqual(['knife'])
+    // Roy's turn waits for the Slam to reach his sheet; then he is down, pinned, and strikes from underneath.
+    expect(await act('gm', 'continue', null, { type: 'continue' })).toMatchObject({ ok: true })
+    expect(await act('gm', 'roll-roy-early', ROY, { type: 'roll', aim: punch })).toEqual({ ok: false, reason: 'Waiting for wounds to reach the sheet' })
+    await drainCombatWounds(as('gm'), { ...scope, fightId: FIGHT }, 'gm')
+    const effects = (await getDoc(ref(as('gm'), 'npcSheets/roy'))).data()!.lubec.effects as { part: string }[]
+    expect(effects.map((effect) => effect.part)).toEqual(['Taken down', 'Winded'])
+    expect(await act('gm', 'refresh', null, { type: 'refresh' })).toMatchObject({ ok: true })
+    expect((await readFight(as('player'))).state.combatants.find((entry) => entry.key === ROY)).toMatchObject({ prone: true })
+    expect((await seeded('gm', 'roll-roy', ROY, { type: 'roll', aim: punch }, { attack: [between(90, 98), between(90, 98)] })).outcome).toMatchObject({ ok: true })
+    const after = (await readFight(as('player'))).state
+    expect(after.attack).toMatchObject({ attackerKey: ROY, roll: { mode: 'disadvantage', because: expect.stringContaining('Attacking from underneath') } })
+  })
+})
+
 describe('Ground holds, through the transaction (R4.4, R4.5, the choke countdown, A02, A21)', () => {
   const pin = { targetKey: ROY, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'pinMount', defense: null }
   const down = { id: 'down', name: 'Knocked down', cause: 'Sweep', steps: [{ modifiers: [], labels: [], until: 'combat-end', restrictions: [{ kind: 'down' }] }] }

@@ -87,17 +87,32 @@ export function pairWeaponRefusal(choice: Pick<LubecAttackChoice, 'id' | 'ranged
 const MANEUVER_ROLES: Readonly<Record<string, CombatRole | null>> = { disarm: null, clinch: null, pinMount: null, tighten: 'holder', release: 'holder', breakFree: 'held' }
 
 /** The maneuvers that start a new hold: never with someone already in one (R4.1). */
-export const STARTS_HOLD: ReadonlySet<string> = new Set(['clinch', 'pinMount'])
+const STARTS_HOLD: ReadonlySet<string> = new Set(['clinch', 'pinMount'])
+
+/** The fight without a hold between exactly these two; a hold either is in with someone else stays. */
+export function withoutPairBetween(state: CombatState, aKey: string, bKey: string): CombatState {
+  const pair = pairOf(state, aKey)
+  if (!pair || partnerIn(pair, aKey) !== bKey) return state
+  return { ...state, pairs: combatPairs(state).filter((entry) => entry.id !== pair.id) }
+}
 
 /** Takedowns: tried unpaired, or from either side of a Clinch at the partner (R4.2, R4.3). */
-const TAKEDOWNS: ReadonlySet<string> = new Set(['tripThrow'])
+const TAKEDOWNS: Readonly<Record<string, string>> = { tripThrow: 'Trip / Throw', tackle: 'Tackle' }
+
+/**
+ * A grab with fresh hands, which the free-hands test reads (R2.3): a new Clinch or Pin / Mount, and a Tackle from
+ * outside a hold. A Tackle of the Clinch partner uses the hands already holding.
+ */
+export const freshGrab = (state: CombatState, attackerKey: string, maneuver: string | undefined): boolean =>
+  STARTS_HOLD.has(maneuver ?? '') || (maneuver === 'tackle' && !pairOf(state, attackerKey))
 
 /** Why this fighter cannot take this opponent down from where they stand, or null when they can. */
-function takedownRefusal(state: CombatState, attacker: Combatant, target: Combatant | undefined): string | null {
+function takedownRefusal(state: CombatState, attacker: Combatant, target: Combatant | undefined, maneuver: string): string | null {
   if (target && isDown(target)) return `${target.name} is already on the ground.`
   const pair = pairOf(state, attacker.key)
-  if (!pair) return null
-  if (pair.kind !== 'clinch') return `${attacker.name} is on the ground in a hold: no Trip / Throw from there.`
+  // A Tackle makes a hold, so its target cannot be in someone else's (R4.1).
+  if (!pair) return maneuver === 'tackle' && target && pairOf(state, target.key) ? `${target.name} is already in a hold.` : null
+  if (pair.kind !== 'clinch') return `${attacker.name} is on the ground in a hold: no ${TAKEDOWNS[maneuver]} from there.`
   const partner = nameIn(state, partnerIn(pair, attacker.key))
   if (target?.key !== partnerIn(pair, attacker.key)) return `From a hold, a takedown is for ${partner}.`
   if (roleIn(pair, attacker.key) === 'held' && pair.pinned.length === 2) return `Both of ${attacker.name}'s arms are pinned: Break Free is the only choice.`
@@ -110,7 +125,7 @@ function maneuverRefusal(state: CombatState, attacker: Combatant, aim: CombatAim
   const role = pair ? roleIn(pair, attacker.key) : null
   const wanted = MANEUVER_ROLES[maneuver]
   const target = state.combatants.find((entry) => entry.key === aim.targetKey)
-  if (TAKEDOWNS.has(maneuver)) return takedownRefusal(state, attacker, target)
+  if (maneuver in TAKEDOWNS) return takedownRefusal(state, attacker, target, maneuver)
   if (wanted === null) {
     if (pair) return `${attacker.name} is in a hold: ${role === 'holder' ? 'Tighten, Release or Attack' : 'Break Free or Attack'}.`
     if (STARTS_HOLD.has(maneuver) && target && pairOf(state, target.key)) return `${target.name} is already in a hold.`
@@ -179,11 +194,11 @@ function outsiderSources(state: CombatState, attackerKey: string, targetKey: str
 /** The fixed modes a hold sets on an attack roll's Handle: the attacker's own hold, then the target's (R2.3, R4.2, R5.1). */
 export function holdAttackSources(state: CombatState, attackerKey: string, targetKey: string, choice: LubecAttackChoice, free: number): LubecModeSource[] {
   const outside = outsiderSources(state, attackerKey, targetKey)
-  const grab = choice.maneuver && STARTS_HOLD.has(choice.maneuver) && free === 1 ? [{ id: 'one-hand-grab', name: 'Grabbing with one free hand', mode: 'disadvantage' as const }] : []
+  const grab = freshGrab(state, attackerKey, choice.maneuver) && free === 1 ? [{ id: 'one-hand-grab', name: 'Grabbing with one free hand', mode: 'disadvantage' as const }] : []
   // Pin / Mount from standing: the attacker's Handle at Advantage (R4.4).
   if (choice.maneuver === 'pinMount') return [...grab, { id: 'pin-mount', name: 'Pinning an opponent who is down', mode: 'advantage' }, ...outside]
   if (choice.maneuver === 'clinch') return [...grab, ...outside]
-  if (choice.maneuver && TAKEDOWNS.has(choice.maneuver)) return [...takedownGripSources(state, attackerKey, targetKey), ...outside]
+  if (choice.maneuver && choice.maneuver in TAKEDOWNS) return [...grab, ...takedownGripSources(state, attackerKey, targetKey), ...outside]
   if (choice.maneuver) return outside
   const pair = pairOf(state, attackerKey)
   if (!pair) return outside

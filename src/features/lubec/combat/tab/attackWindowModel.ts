@@ -18,7 +18,7 @@ import { attackSegments, completeAim, sameAim, type AttackDraft, type AttackSegm
 import { combatFightCombatant, type CombatRosterRecords } from './combatFightCombatants'
 import { lubecHandLimits, type LubecHandLimits } from '../../../ruleSets/lubec/handLimits'
 import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
-import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal, outsiderLineRefusal, STARTS_HOLD } from '../engine/pairs'
+import { clinchHandsRefusal, combatFighterHands, freeHands, freshGrab, holdRefusal, outsiderLineRefusal } from '../engine/pairs'
 
 export type AttackReading = { handle: number; skill: CombatAttackSkill | null; total: number; ranged: boolean; choice?: LubecAttackChoice }
 
@@ -133,7 +133,7 @@ export function holdRefuser(state: CombatState, attacker: Combatant, sheet: Lube
     const weapon = attack.maneuver ? LUBEC_MANEUVER_ID : weaponItemId ?? LUBEC_FISTICUFFS_ID
     const item = sheet.gear.items.find((entry) => entry.id === weapon) ?? null
     const words = holdRefusal(state, attacker, { targetKey, weaponItemId: weapon, attackId: attack.id, defense: null }, attack, item)
-      ?? (STARTS_HOLD.has(attack.maneuver ?? '') ? clinchHandsRefusal(attacker.name, freeHands(sheet.gear, hands).length) : null)
+      ?? (freshGrab(state, attacker.key, attack.maneuver) ? clinchHandsRefusal(attacker.name, freeHands(sheet.gear, hands).length) : null)
     return words ? { words, brief: HOLD_BRIEF } : null
   }
 }

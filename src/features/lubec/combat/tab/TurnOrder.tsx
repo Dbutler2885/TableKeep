@@ -22,10 +22,14 @@ function evasiveWords(combatant: Combatant): string {
   return evasion.success ? ` · Evasive −${evasion.penalty}` : ' · Evasive failed'
 }
 
-/** " · Holding Roy · Clinch 5 · Bear hug", for a fighter in a hold. */
+/**
+ * " · Holding Roy · Clinch 5 · Bear hug" for a fighter in a hold, or " · Down" for one the fight alone put on the
+ * ground with nobody holding them (a wipeout, or Top left down): with no card on their sheet, no chip says so.
+ */
 function holdWordsOf(state: CombatState, combatant: Combatant): string {
   const status = holdStatus(state, combatant.key)
-  return status ? ` · ${status}` : ''
+  if (status) return ` · ${status}`
+  return combatant.grounded && !combatant.prone ? ' · Down' : ''
 }
 
 /** "Player · Holding Roy · Clinch 5 · Bear hug · Speed 52 · rolled 38 under": any hold first, then the roll once made, any Evasive Movement, and why they are Out. */

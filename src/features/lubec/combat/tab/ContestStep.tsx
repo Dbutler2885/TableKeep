@@ -103,6 +103,8 @@ function contestWhy(state: CombatState, attack: CombatAttack): string {
   switch (attack.frozen!.choice.maneuver) {
     case 'clinch': return `Impact 1 or more gets ${attacker} a hold on ${target}, at that Hold Level.`
     case 'pinMount': return `Impact 1 or more pins ${target} under ${attacker} on the ground, at that Hold Level. No Slam.`
+    case 'tripThrow': return `Impact 1 or more takes ${target} down, unheld, on the Slam row it reaches once ${target}'s Blunt armor is off. ${attacker} stays standing.`
+    case 'tackle': return `Impact 1 or more takes ${target} down with ${attacker} on top: once ${target}'s Blunt armor is off, one number picks the Slam row and the Hold Level. At -2 or less ${attacker} wipes out.`
     case 'tighten': return `Impact 1 or more adds to the Hold Level${level === null ? '' : ` of ${level}`}; anything less leaves the hold as it is.`
     case 'breakFree': return `${attacker}'s Impact comes off the Hold Level${level === null ? '' : ` of ${level}`}; ${breakFreeEnds(state, attack)} ${target} rolls nothing.`
     default: return `Impact 1 or more knocks ${theStack(disarmItemName(state, attack))} out of ${target}'s hands, onto the Floor.`

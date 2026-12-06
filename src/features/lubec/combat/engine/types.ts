@@ -177,6 +177,8 @@ export type CombatManeuver = {
   overshoot?: { level: number; reverse: boolean } | null
   /** A takedown's Slam: the raw Impact, the Blunt armor it lost at one zone, and the row the adjusted number read (R4.3). */
   slam?: CombatSlam | null
+  /** A failed Tackle that wiped its tackler out: down, unheld (R4.3). */
+  wipeout?: true
 }
 /** A takedown's armor step and Slam row; `side` is S4's d10 for the landing hand, odd left and even right. */
 export type CombatSlam = { impact: number; zone: 'head' | 'torso'; armor: number; adjusted: number; row: string; side: number | null }

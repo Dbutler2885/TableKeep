@@ -19,7 +19,7 @@ import { combatInputModifiers } from './inputModifiers'
 import { rollDiceOf, valueBreakdownOf } from './rollBreakdown'
 import { settleBreakFree, settleNewHold, settleTighten } from './holds'
 import { holdStrengthSources, resistSources } from './pairs'
-import { settleTripThrow } from './takedowns'
+import { settleTackle, settleTripThrow } from './takedowns'
 import type { CombatAim, CombatAttack, CombatCommand, Combatant, CombatContestSide, CombatFight, CombatHandler, CombatManeuver, CombatPlan, CombatSheet, CombatState } from './types'
 
 // Way A (R3.2): a maneuver is declared and rolled as an ordinary melee attack,
@@ -146,14 +146,14 @@ function holdLog(state: CombatState): CombatLog[] {
   return closed && result ? [{ event: result, actor: closed.attackerKey }] : []
 }
 
-/** What the contest's Impact does, by maneuver: a Disarm moves gear, a takedown reads the Slam table, a Clinch, Pin / Mount or Tighten changes a hold. */
+/** What the contest's Impact does, by maneuver: a Disarm moves gear, a takedown reads the Slam table (a Tackle after its grip), a Clinch, Pin / Mount or Tighten changes a hold. */
 function settleContest(fight: CombatFight, attack: CombatAttack, record: CombatSheet, impact: number, entropy: CombatEntropy): Settled {
   const { state } = fight
   const kind = attack.frozen!.choice.maneuver
   if (kind === 'disarm') return settleDisarm(state, attack, record, impact)
-  if (kind === 'tripThrow') {
-    const thrown = settleTripThrow(fight, attack, impact, entropy)
-    return { state: thrown.fight.state, logs: thrown.logs, sheets: [] }
+  if (kind === 'tripThrow' || kind === 'tackle') {
+    const taken = (kind === 'tackle' ? settleTackle : settleTripThrow)(fight, attack, impact, entropy)
+    return { state: taken.fight.state, logs: taken.logs, sheets: [] }
   }
   const settled = kind === 'clinch' || kind === 'pinMount' ? settleNewHold(state, attack, impact) : settleTighten(state, attack, impact)
   return { state: settled.state, logs: [...holdLog(settled.state), ...settled.logs], sheets: [] }
