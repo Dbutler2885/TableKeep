@@ -1,5 +1,6 @@
 import { locName } from '../../../ruleSets/lubec/gear/gearRules'
 import { armorAbsorbed } from '../engine/attackFlow'
+import { slamWords } from '../engine/takedowns'
 import type { CombatAttack, CombatImpact } from '../engine/types'
 import { rollText } from './attackDraft'
 import { attackVerdict } from './attackWords'
@@ -25,8 +26,8 @@ function defenseText(attack: CombatAttack): string {
 const contestText = (attack: CombatAttack): string => {
   const maneuver = attack.maneuver
   if (maneuver?.impact == null) return contestTitle('attacker', maneuver?.attacker)
-  // Once a grip followed, the hold card says what the Impact made.
-  return maneuver.result && !maneuver.grip ? `Impact ${maneuver.impact}: ${maneuver.result}` : `Impact ${maneuver.impact}.`
+  // Once a grip or a Slam followed, its own card says what the Impact made.
+  return maneuver.result && !maneuver.grip && !maneuver.slam ? `Impact ${maneuver.impact}: ${maneuver.result}` : `Impact ${maneuver.impact}.`
 }
 
 /** Compact summaries use only the published outcome; the original detail stays expandable. */
@@ -39,6 +40,7 @@ const TEXT: Readonly<Record<ResultStep, (attack: CombatAttack) => string>> = {
   check: (attack) => attack.check ? `${rollText(attack.check.result)} / ${attack.check.target} · ${attack.check.success ? 'Success' : 'Failure'}` : 'Not rolled.',
   contest: contestText,
   grip: (attack) => attack.maneuver?.result ?? 'Choosing the hold.',
+  slam: (attack) => `${slamWords(attack.maneuver!.slam!)}.`,
 }
 
 export const completedResultText = (attack: CombatAttack, card: ResultStep): string => TEXT[card](attack)

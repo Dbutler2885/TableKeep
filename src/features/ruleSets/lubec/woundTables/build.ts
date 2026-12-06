@@ -42,6 +42,8 @@ export const LOSE_ACTION: LubecWoundNow = { kind: 'lose-action' }
 export const DAZED: LubecWoundNow = { kind: 'dazed', turns: 1 }
 export const DAZED_1D4: LubecWoundNow = { kind: 'dazed', turns: '1d4' }
 export const DOWN: LubecWoundNow = { kind: 'knocked-down' }
+/** A takedown's posture, which is not the wound term Knocked down. */
+export const TAKEN_DOWN: LubecWoundNow = { kind: 'taken-down' }
 export const DROP: LubecWoundNow = { kind: 'drop', check: false }
 export const DROP_UNLESS: LubecWoundNow = { kind: 'drop', check: true }
 export const DEATH_SAVE: LubecWoundNow = { kind: 'immediate-death-save' }

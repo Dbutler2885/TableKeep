@@ -85,12 +85,28 @@ export function pairWeaponRefusal(choice: Pick<LubecAttackChoice, 'id' | 'ranged
 
 const MANEUVER_ROLES: Readonly<Record<string, CombatRole | null>> = { disarm: null, clinch: null, tighten: 'holder', release: 'holder', breakFree: 'held' }
 
+/** Takedowns: tried unpaired, or from either side of a Clinch at the partner (R4.2, R4.3). */
+const TAKEDOWNS: ReadonlySet<string> = new Set(['tripThrow'])
+
+/** Why this fighter cannot take this opponent down from where they stand, or null when they can. */
+function takedownRefusal(state: CombatState, attacker: Combatant, target: Combatant | undefined): string | null {
+  if (target?.prone) return `${target.name} is already on the ground.`
+  const pair = pairOf(state, attacker.key)
+  if (!pair) return null
+  if (pair.kind !== 'clinch') return `${attacker.name} is on the ground in a hold: no Trip / Throw from there.`
+  const partner = nameIn(state, partnerIn(pair, attacker.key))
+  if (target?.key !== partnerIn(pair, attacker.key)) return `From a hold, a takedown is for ${partner}.`
+  if (roleIn(pair, attacker.key) === 'held' && pair.pinned.length === 2) return `Both of ${attacker.name}'s arms are pinned: Break Free is the only choice.`
+  return null
+}
+
 /** Why this fighter's role cannot take this maneuver at this target, or null when it can (R4.2, R7.1). */
 function maneuverRefusal(state: CombatState, attacker: Combatant, aim: CombatAim, maneuver: string): string | null {
   const pair = pairOf(state, attacker.key)
   const role = pair ? roleIn(pair, attacker.key) : null
   const wanted = MANEUVER_ROLES[maneuver]
   const target = state.combatants.find((entry) => entry.key === aim.targetKey)
+  if (TAKEDOWNS.has(maneuver)) return takedownRefusal(state, attacker, target)
   if (wanted === null) {
     if (pair) return `${attacker.name} is in a hold: ${role === 'holder' ? 'Tighten, Release or Attack' : 'Break Free or Attack'}.`
     if (maneuver === 'clinch' && target && pairOf(state, target.key)) return `${target.name} is already in a hold.`
@@ -156,6 +172,7 @@ function outsiderSources(state: CombatState, attackerKey: string, targetKey: str
 export function holdAttackSources(state: CombatState, attackerKey: string, targetKey: string, choice: LubecAttackChoice, free: number): LubecModeSource[] {
   const outside = outsiderSources(state, attackerKey, targetKey)
   if (choice.maneuver === 'clinch' && free === 1) return [{ id: 'one-hand-grab', name: 'Grabbing with one free hand', mode: 'disadvantage' }, ...outside]
+  if (choice.maneuver && TAKEDOWNS.has(choice.maneuver)) return [...takedownGripSources(state, attackerKey, targetKey), ...outside]
   if (choice.maneuver) return outside
   const pair = pairOf(state, attackerKey)
   if (!pair) return outside
@@ -171,6 +188,18 @@ export function outsiderLineRefusal(state: CombatState, defenderKey: string, att
   if (!pair || partnerIn(pair, defenderKey) === attackerKey) return null
   if (pair.kind === 'clinch' && roleIn(pair, defenderKey) === 'held') return null
   return `${nameIn(state, defenderKey)} is holding ${nameIn(state, pair.heldKey)}: no Defense against anyone else.`
+}
+
+/** From Clinch Hold Level 5, the Holder's takedown of the partner rolls Handle at Advantage (C3, C4). */
+function takedownGripSources(state: CombatState, attackerKey: string, targetKey: string): LubecModeSource[] {
+  const pair = pairOf(state, attackerKey)
+  if (!pair || pair.kind !== 'clinch' || roleIn(pair, attackerKey) !== 'holder' || pair.heldKey !== targetKey || pair.level < 5) return []
+  return [{ id: 'takedown-grip', name: `Takedown from the ${holdRow(pair.row).label}`, mode: 'advantage' }]
+}
+
+/** The fixed modes on the resisting side's Strength: a Trip / Throw's target resists at Advantage (R4.3). */
+export function resistSources(attack: { frozen?: { choice: Pick<LubecAttackChoice, 'maneuver'> } | null }): LubecModeSource[] {
+  return attack.frozen?.choice.maneuver === 'tripThrow' ? [{ id: 'trip-throw', name: 'Resisting a Trip / Throw', mode: 'advantage' }] : []
 }
 
 /** The fixed modes a hold sets on a maneuver's Strength roll: Break Free from a Crushing lock is at Disadvantage (C4). */

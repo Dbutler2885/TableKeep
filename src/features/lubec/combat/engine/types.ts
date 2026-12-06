@@ -161,7 +161,11 @@ export type CombatManeuver = {
   hold?: { before?: number; level: number; row: string | null } | null
   /** The new or changed hold waits on its holder's grip choice: the rolled level it offers rows up to. */
   grip?: { level: number; holderKey: string; mode: CombatGripMode } | null
+  /** A takedown's Slam: the raw Impact, the Blunt armor it lost at one zone, and the row the adjusted number read (R4.3). */
+  slam?: CombatSlam | null
 }
+/** A takedown's armor step and Slam row; `side` is S4's d10 for the landing hand, odd left and even right. */
+export type CombatSlam = { impact: number; zone: 'head' | 'torso'; armor: number; adjusted: number; row: string; side: number | null }
 /** What a grip choice settles: a new hold, a Tighten that changed rows, or a hold a Break Free stepped down into a new C2. */
 export type CombatGripMode = 'new' | 'tighten' | 'step'
 /** How a closed or waiting attack ended, for the outcome banner. */

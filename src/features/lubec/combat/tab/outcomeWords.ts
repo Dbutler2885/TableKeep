@@ -46,6 +46,7 @@ function failedTitle(w: Words): string {
   switch (w.attack.frozen!.choice.maneuver) {
     case 'clinch': return `${w.target} slips free`
     case 'tighten': return 'No tighter'
+    case 'tripThrow': return `${w.target} keeps their feet`
     default: return `${w.target} keeps hold`
   }
 }
@@ -61,6 +62,7 @@ function noWoundWords(attack: CombatAttack): string {
 function woundedTitle(w: Words): string {
   if (w.targetOut && w.out) return `${w.target} and ${w.attacker} are Out`
   if (w.targetOut) return `${w.target} is Out`
+  if (w.attack.maneuver?.slam) return `Taken down: ${w.target}`
   return `${w.target}: ${w.attack.row!.severity} wound`
 }
 

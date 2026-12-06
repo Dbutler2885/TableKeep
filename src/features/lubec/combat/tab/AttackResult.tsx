@@ -7,7 +7,7 @@ import { attackSegments, segmentMiddle } from './attackDraft'
 import { attackVerdict, combatantName, disarmItemName, evasionWords, pairWords } from './attackWords'
 import { AttackMatchup } from './AttackMatchup'
 import { CombatStepper, CombatWindow } from './CombatParts'
-import { CatchStep, CheckStep, DefenseStep, LocationStep, WoundStep, type StepControls, type StepProps } from './ResultSteps'
+import { CatchStep, CheckStep, DefenseStep, LocationStep, SlamStep, WoundStep, type StepControls, type StepProps } from './ResultSteps'
 import { activeCard, cardName, isHidden, resultProgress, stillToCome, type ResultStep } from './resultSequence'
 import { ContestStep } from './ContestStep'
 import { GripStep } from './GripStep'
@@ -50,7 +50,7 @@ function AttackRollBody({ state, attack }: { state: CombatState; attack: Rolled 
 }
 
 const STEP_BODIES: Readonly<Record<Exclude<ResultStep, 'attack'>, (props: StepProps) => ReactNode>> = {
-  defense: DefenseStep, catch: CatchStep, location: LocationStep, wound: WoundStep, check: CheckStep, contest: ContestStep, grip: GripStep,
+  defense: DefenseStep, catch: CatchStep, location: LocationStep, wound: WoundStep, check: CheckStep, contest: ContestStep, grip: GripStep, slam: SlamStep,
 }
 
 /** Who each card belongs to: the defender for Defense and the catch, otherwise the attacker. */

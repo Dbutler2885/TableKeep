@@ -137,14 +137,17 @@ describe('the window model', () => {
     expect(attackWindowModel(input(attack(), { ...aim, attackId: null as unknown as string }))).toMatchObject({ aim: null, reading: null, split: null })
   })
 
-  it('picks Break Free when a held fighter turns to Maneuver, the one use the hold leaves open, so Declare can split it', () => {
+  it('picks Break Free when a held fighter with both arms pinned turns to Maneuver, the one use the hold leaves open, so Declare can split it', () => {
     const fresh = attack({ frozen: null, grantId: null })
-    const pair = { id: 'p', kind: 'clinch' as const, holderKey: roy.key, heldKey: wayne.key, level: 3, row: 'C2a', holderHands: ['left' as const], pinned: ['right' as const] }
+    const pair = { id: 'p', kind: 'clinch' as const, holderKey: roy.key, heldKey: wayne.key, level: 5, row: 'C3', holderHands: ['left' as const, 'right' as const], pinned: ['left' as const, 'right' as const] }
     const held = { ...input(fresh), state: { ...state(fresh), round: 1, phase: 'declare' as const, pairs: [pair] } }
     const draft = withOpenAttack({ ...aim, weaponItemId: LUBEC_MANEUVER_ID, attackId: null }, held.sheet, attackWindowModel(held))
     expect(draft.attackId).toBe('breakFree')
     expect(attackWindowModel({ ...held, draft }).split).not.toBeNull()
-    // Unheld, Maneuver opens Disarm and Clinch both: nothing is picked for the fighter.
+    // With an arm free, a Trip / Throw at the Holder is open too: nothing is picked for the fighter.
+    const armFree = { ...held, state: { ...held.state, pairs: [{ ...pair, level: 3, row: 'C2a', holderHands: ['left' as const], pinned: ['right' as const] }] } }
+    expect(withOpenAttack({ ...aim, weaponItemId: LUBEC_MANEUVER_ID, attackId: null }, held.sheet, attackWindowModel(armFree)).attackId).toBeNull()
+    // Unheld, Maneuver opens Disarm, Clinch and Trip / Throw: nothing is picked for the fighter.
     expect(withOpenAttack({ ...aim, weaponItemId: LUBEC_MANEUVER_ID, attackId: null }, held.sheet, attackWindowModel(input(fresh))).attackId).toBeNull()
   })
 

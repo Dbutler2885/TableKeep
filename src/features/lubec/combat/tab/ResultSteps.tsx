@@ -12,7 +12,7 @@ import type { AttackAct } from './attackCommands'
 import { combatFightCombatant } from './combatFightCombatants'
 import { CombatArmorDoll, CombatDoll } from './CombatDoll'
 import { LubecFightWearingContent } from '../../fight/LubecFightTargetContent'
-import { catchFacts, catchVerdict, checkAsk, checkVerdict, defenseVerdict, impactChips, isHidden, stopWords, strengthTitle, woundBox, type WoundBoxWords } from './resultSequence'
+import { catchFacts, catchVerdict, checkAsk, checkVerdict, defenseVerdict, impactChips, isHidden, slamBox, slamChips, slamZoneWhy, stopWords, strengthTitle, woundBox, type WoundBoxWords } from './resultSequence'
 import { RollModeNote } from './RollModeNote'
 import { RollBar } from './RollBar'
 import { useAct } from './useAct'
@@ -325,10 +325,12 @@ function StrengthBar(props: StepProps) {
   )
 }
 
-function ImpactChips({ attack }: { attack: CombatAttack }) {
+type Chip = { term: string; value: string; op: string; cls: string }
+
+function ImpactChips({ attack, chips }: { attack: CombatAttack; chips?: Chip[] }) {
   return (
     <div className="impact">
-      {impactChips(attack.impact!, attack.strength?.roll ?? null).map((chip) => (
+      {(chips ?? impactChips(attack.impact!, attack.strength?.roll ?? null)).map((chip) => (
         <Fragment key={chip.term}>{chip.op ? <span className="op">{chip.op}</span> : null}<dl className={`chip ${chip.cls}`}><dt>{chip.term}</dt><dd>{chip.value}</dd></dl></Fragment>
       ))}
     </div>
@@ -395,6 +397,28 @@ export function CheckStep(props: StepProps) {
       <CheckBar {...props} />
       <CheckVerdict attack={props.attack} />
       <ActFor state={props.state} controls={props.controls} owner={target} />
+    </>
+  )
+}
+
+/** S4's d10 for the side the fall lands on: odd left, even right. */
+const sideWords = (side: number): string => `Landing side: d10 ${side}, ${side % 2 ? 'odd: the left hand' : 'even: the right hand'}.`
+
+/**
+ * A takedown's Slam (R4.3, R6.2): the target's Blunt armor at one zone comes off the raw Impact once, and the number
+ * left reads one row. No hit location; the target is down and nobody holds them, and the thrower stays standing.
+ */
+export function SlamStep({ state, attack }: StepProps) {
+  const slam = attack.maneuver!.slam!
+  const box = slamBox(attack)
+  const target = nameOf(state, attack.aim!.targetKey)
+  return (
+    <>
+      <p className="check-why">{slamZoneWhy(slam)}</p>
+      <ImpactChips attack={attack} chips={slamChips(slam)} />
+      {slam.side === null ? null : <p className="say">{sideWords(slam.side)}</p>}
+      <div className="wound"><div className="wh"><span>{box.head}</span><WoundTags box={box} /></div><div className="wb"><b>{box.title}</b> {box.body}</div></div>
+      <p className="say slam-down"><b>{target}</b> is taken down, unheld. <b>{nameOf(state, attack.attackerKey)}</b> stays standing.</p>
     </>
   )
 }

@@ -3,6 +3,7 @@ import { LUBEC_CUTTING_TABLE } from './cutting'
 import { LUBEC_FISTICUFFS_TABLE } from './fisticuffs'
 import { LUBEC_GUNSHOT_TABLE } from './gunshot'
 import { LUBEC_PIERCING_TABLE } from './piercing'
+import { LUBEC_SLAM_TABLE } from './slam'
 import { LUBEC_THROWN_TABLE } from './thrown'
 import type { LubecWoundLocation, LubecWoundTable, LubecWoundTableRow } from './types'
 
@@ -18,8 +19,9 @@ export const LUBEC_WOUND_TABLES: Readonly<Record<string, LubecWoundTable>> = {
   fisticuffs: LUBEC_FISTICUFFS_TABLE,
 }
 
+/** A weapon's table, or the Slam / Takedown Table a takedown reads (R4.3), which no weapon names. */
 export const lubecWoundTable = (key: string): LubecWoundTable | null =>
-  (Object.hasOwn(LUBEC_WOUND_TABLES, key) ? LUBEC_WOUND_TABLES[key] : null)
+  (Object.hasOwn(LUBEC_WOUND_TABLES, key) ? LUBEC_WOUND_TABLES[key] : key === LUBEC_SLAM_TABLE.key ? LUBEC_SLAM_TABLE : null)
 
 /** "hand-L" reads the hand's rows; the side only says which hand. */
 const regionOf = (part: string): string => part.replace(/-[LR]$/, '')

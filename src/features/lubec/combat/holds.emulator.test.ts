@@ -16,6 +16,7 @@ import { commitCombatCommand, type CombatTransactionOptions } from './combatTran
 import { combatCommandJournal, createCombatCommand, type CombatJournalStorage } from './commandJournal'
 import { combatEntropy } from './engine/commandEntropy'
 import type { CombatCommand, CombatFight, CombatOutcome } from './engine/types'
+import { drainCombatWounds } from './woundDelivery'
 
 const scope = { groupId: 'grapple', campaignId: 'gym' }
 const root = 'groups/grapple/campaigns/gym'
@@ -66,8 +67,8 @@ async function seeded(uid: string, id: string, actorKey: string | null, payload:
 const clinch = { targetKey: ROY, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'clinch', defense: null }
 const between = (low: number, high: number) => (die: number) => die >= low && die <= high
 
-/** Round 1 with Wayne fastest: Roy guards against him with Full Defense, Wayne declares a Clinch, and Wayne's turn opens. */
-async function toWayneTurn() {
+/** Round 1 with Wayne fastest: Roy guards against him with Full Defense (or declares `royAim`), Wayne declares `aim`, and Wayne's turn opens. */
+async function toWayneTurn(aim: object = clinch, royAim: object | null = null) {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore()
     const { state } = (await getDoc(ref(db, `combats/${FIGHT}`))).data() as CombatFight
@@ -78,8 +79,8 @@ async function toWayneTurn() {
   expect(await act('player', 'move-hero', HERO, { type: 'move', ...stay })).toMatchObject({ ok: true })
   expect(await act('gm', 'npcs', null, { type: 'npcMovement', choices: { [ROY]: stay } })).toMatchObject({ ok: true })
   expect(await act('gm', 'settle', null, { type: 'settleMovement' })).toMatchObject({ ok: true })
-  expect(await act('gm', 'd-roy', ROY, { type: 'declare', full: true, against: HERO })).toMatchObject({ ok: true })
-  expect(await act('player', 'd-hero', HERO, { type: 'declare', aim: clinch })).toMatchObject({ ok: true })
+  expect(await act('gm', 'd-roy', ROY, royAim ? { type: 'declare', aim: royAim } : { type: 'declare', full: true, against: HERO })).toMatchObject({ ok: true })
+  expect(await act('player', 'd-hero', HERO, { type: 'declare', aim })).toMatchObject({ ok: true })
   expect(await act('gm', 'a-hero', null, { type: 'answerDeclaration', combatantKey: HERO, approve: true })).toMatchObject({ ok: true })
   expect((await readFight(as('player'))).state.attack).toMatchObject({ attackerKey: HERO, step: 'aim' })
 }
@@ -163,5 +164,38 @@ describe('the GM\'s Release / Adjust Hold, through the transaction (R1.3, A15)',
     // Released by the GM against the replacement's own id: the hold is gone for everyone.
     expect(await act('gm', 'fix-3', null, { type: 'adjustHold', pairId: replacement[0].id, release: true })).toMatchObject({ ok: true })
     expect((await readFight(as('player'))).state.pairs).toEqual([])
+  })
+})
+
+describe('a player\'s Trip / Throw, through the transaction (R4.3, A02, A03)', () => {
+  const trip = { targetKey: ROY, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'tripThrow', defense: null }
+  const punch = { targetKey: HERO, weaponItemId: 'fisticuffs', attackId: 'punch', defense: null }
+
+  it('lands S1 on Roy before his turn: he is down, unheld, keeps his Action, and his punch at standing Wayne becomes Choose Again', async () => {
+    await toWayneTurn(trip, punch)
+    // Quality 1, no Defense line from Roy, Wayne's Strength adds nothing and Roy resists nothing at Advantage: Impact 1, S1.
+    expect((await seeded('player', 'roll-hero', HERO, { type: 'roll', aim: trip }, { attack: [between(10, 19), between(10, 19)] })).outcome).toMatchObject({ ok: true })
+    expect((await seeded('player', 'strength-hero', HERO, { type: 'strength' }, { 'maneuver-strength': [between(90, 100)] })).outcome).toMatchObject({ ok: true })
+    const resist = await command(as('gm'), 'resist-roy', ROY, { type: 'resist' })
+    const thrown = await commit(as('gm'), { ...resist, seed: seedWith('resist-roy', { 'maneuver-resist': [between(90, 100), between(90, 100)] }) }, 'gm')
+    expect(thrown).toMatchObject({ ok: true })
+    const landed = (await readFight(as('player'))).state
+    expect(landed.lastAttack ?? landed.attack).toMatchObject({ outcome: 'wounded', maneuver: { impact: 1, slam: { row: 'S1', adjusted: 1 } }, row: { name: 'Taken down' } })
+    expect(landed.pairs ?? []).toEqual([])
+    // The GM moves on from the result; Roy's turn is next, but the takedown reaches his sheet first.
+    expect(await act('gm', 'continue', null, { type: 'continue' })).toMatchObject({ ok: true })
+    expect(await act('gm', 'roll-roy-early', ROY, { type: 'roll', aim: punch })).toEqual({ ok: false, reason: 'Waiting for wounds to reach the sheet' })
+    await drainCombatWounds(as('gm'), { ...scope, fightId: FIGHT }, 'gm')
+    const effects = (await getDoc(ref(as('gm'), 'npcSheets/roy'))).data()!.lubec.effects as { part: string }[]
+    expect(effects.map((effect) => effect.part)).toEqual(['Taken down'])
+    // The GM's table republishes what the sheet now says: Roy is down for every seat.
+    expect(await act('gm', 'refresh', null, { type: 'refresh' })).toMatchObject({ ok: true })
+    expect((await readFight(as('player'))).state.combatants.find((entry) => entry.key === ROY)).toMatchObject({ prone: true })
+    // Down, Roy's punch no longer reaches Wayne, standing: the turn is his to choose again, and Pass is open.
+    expect(await act('gm', 'roll-roy', ROY, { type: 'roll', aim: punch })).toMatchObject({ ok: false, reason: 'Roy Carver is on the ground: only a ranged attack reaches Wayne, who is standing. Choose again.' })
+    expect(await act('gm', 'pass-roy', ROY, { type: 'pass' })).toMatchObject({ ok: true })
+    const after = (await readFight(as('player'))).state
+    expect(after.lastAttack ?? after.attack).toMatchObject({ attackerKey: ROY, outcome: 'passed' })
+    expect(after.combatants.find((entry) => entry.key === HERO)!.prone).toBeUndefined()
   })
 })

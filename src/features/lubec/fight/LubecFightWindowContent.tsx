@@ -106,13 +106,14 @@ const attackChecked = (request: LubecFightRequest, attacks: readonly LubecAttack
 const attackId = (request: LubecFightRequest, attacks: readonly LubecAttackChoice[]): string | undefined =>
   request.attackId ?? (attacks.length === 1 ? attacks[0].id : undefined)
 
-/** What each maneuver does, on its card. */
+/** What each maneuver does, on its card: one short line, which the card shows whole at every width. */
 const MANEUVER_WORDS: Readonly<Record<string, string>> = {
-  disarm: 'No hand needed: Strength decides it',
-  clinch: 'Grab with a free hand: Strength decides how tight',
-  tighten: 'Squeeze: Impact adds to the Hold Level',
-  release: 'Let go on your turn: no roll',
-  breakFree: 'Impact comes off the Hold Level: at 0 you are free',
+  disarm: 'Knock it loose',
+  clinch: 'Grab and hold',
+  tripThrow: 'Put them down',
+  tighten: 'Squeeze harder',
+  release: 'Let go, no roll',
+  breakFree: 'Get out of the hold',
 }
 
 function attackWords(attack: LubecAttackChoice): string {

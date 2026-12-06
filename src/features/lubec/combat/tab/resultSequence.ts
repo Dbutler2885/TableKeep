@@ -1,14 +1,14 @@
 import { armorAbsorbed, signed } from '../engine/attackFlow'
 import { lubecAdvantageName } from '../../../ruleSets/lubec/checkRoll'
 import { locName } from '../../../ruleSets/lubec/gear/gearRules'
-import type { CombatAttack, CombatCatchRoll, CombatContestSide, CombatDefenseRoll, CombatImpact, CombatStrengthRoll } from '../engine/types'
+import type { CombatAttack, CombatCatchRoll, CombatContestSide, CombatDefenseRoll, CombatImpact, CombatSlam, CombatStrengthRoll } from '../engine/types'
 import { isThrow } from './attackWords'
 
 /** One card of the result sequence, in the mock-up's order. */
-export type ResultStep = 'attack' | 'defense' | 'catch' | 'location' | 'wound' | 'check' | 'contest' | 'grip'
+export type ResultStep = 'attack' | 'defense' | 'catch' | 'location' | 'wound' | 'contest' | 'grip' | 'slam' | 'check'
 
 export const STEP_NAMES: Readonly<Record<ResultStep, string>> = {
-  attack: 'Attack roll', defense: 'Defense roll', catch: 'Catch roll', location: 'Where it lands', wound: 'The wound', check: 'Check', contest: 'Strength against Strength', grip: 'The hold',
+  attack: 'Attack roll', defense: 'Defense roll', catch: 'Catch roll', location: 'Where it lands', wound: 'The wound', contest: 'Strength against Strength', grip: 'The hold', slam: 'The Slam', check: 'Check',
 }
 
 /** A maneuver: past Defense it is decided by both fighters' Strength, never a wound table. */
@@ -24,18 +24,20 @@ export function cardName(attack: CombatAttack, card: ResultStep): string {
 /** The card the attack's persisted step belongs to; Strength is the wound card's first roll. */
 const CARD_OF: Readonly<Record<string, ResultStep>> = { defense: 'defense', catch: 'catch', location: 'location', strength: 'wound', wound: 'wound', check: 'check' }
 /** A maneuver's Strength and the target's resistance are one two-sided card. */
-const MANEUVER_CARD_OF: Readonly<Record<string, ResultStep>> = { defense: 'defense', strength: 'contest', resist: 'contest', grip: 'grip' }
+const MANEUVER_CARD_OF: Readonly<Record<string, ResultStep>> = { defense: 'defense', strength: 'contest', resist: 'contest', grip: 'grip', check: 'check' }
 export const activeCard = (attack: CombatAttack): ResultStep | null => (attack.closed ? null : (isManeuverAttack(attack) ? MANEUVER_CARD_OF : CARD_OF)[attack.step] ?? null)
 
 const SHOWN: Readonly<Record<ResultStep, (attack: CombatAttack) => boolean>> = {
   attack: () => true,
   defense: (attack) => attack.defense !== undefined || attack.step === 'defense',
   catch: (attack) => attack.catchChance != null,
-  location: (attack) => attack.landing != null,
+  // A takedown's Slam reads no hit location: its own card shows the armor step and the row (R4.3).
+  location: (attack) => attack.landing != null && !isManeuverAttack(attack),
   wound: (attack) => !isManeuverAttack(attack) && (attack.strength != null || attack.impact != null || attack.step === 'strength'),
   check: (attack) => attack.row?.check != null,
   contest: (attack) => isManeuverAttack(attack) && (attack.maneuver?.attacker != null || attack.step === 'strength' || attack.step === 'resist'),
   grip: (attack) => attack.maneuver?.grip != null,
+  slam: (attack) => attack.maneuver?.slam != null,
 }
 
 /** The cards reached so far: every step that happened or is waiting now. */
@@ -59,7 +61,7 @@ export function stillToCome(attack: CombatAttack): string | null {
 }
 
 const PROGRESS_NAMES: Readonly<Record<ResultStep, string>> = {
-  attack: 'Attack', defense: 'Defense', catch: 'Catch', location: 'Location', wound: 'Wound', check: 'Check', contest: 'Strength', grip: 'Hold',
+  attack: 'Attack', defense: 'Defense', catch: 'Catch', location: 'Location', wound: 'Wound', contest: 'Strength', grip: 'Hold', slam: 'Slam', check: 'Check',
 }
 
 /** Progress follows the same reached steps as the cards, including a catch or table check only when needed, and ends at Results. */
@@ -74,7 +76,7 @@ const pad = (value: number): string => String(value).padStart(2, '0')
 
 /** Named wound tables; the rest read as their key. */
 const TABLE_NAMES: Readonly<Record<string, string>> = {
-  dodgeball: 'Dodgeball', thrown: 'Thrown Objects', cutting: 'Cutting', piercing: 'Piercing', blunt: 'Blunt', fisticuffs: 'Fisticuffs', gunshot: 'Gunshot',
+  dodgeball: 'Dodgeball', thrown: 'Thrown Objects', cutting: 'Cutting', piercing: 'Piercing', blunt: 'Blunt', fisticuffs: 'Fisticuffs', gunshot: 'Gunshot', slam: 'Slam / Takedown',
 }
 export const tableName = (table: string): string => TABLE_NAMES[table] ?? table
 
@@ -154,6 +156,29 @@ export function woundBox(attack: CombatAttack, target: string): WoundBoxWords {
   if (attack.row) return rowBox(attack, table)
   const head = `${table} · ${locName(attack.landing!.part!).toLowerCase()} · Impact ${impact.total}`
   return plainBox(head, null, `The GM records this wound on ${target}'s sheet. Nothing was changed automatically.`)
+}
+
+/** The Slam's armor step: raw Impact − the zone's Blunt armor = the adjusted number, never below 1 (R4.3, R6.2). */
+export function slamChips(slam: CombatSlam): { term: string; value: string; op: string; cls: string }[] {
+  return [
+    { term: 'Impact', value: String(slam.impact), op: '', cls: '' },
+    { term: `${slam.zone === 'head' ? 'Head' : 'Torso'} armor`, value: String(slam.armor), op: '−', cls: 'armor' },
+    { term: slam.impact - slam.armor < 1 ? 'Slam (never below 1)' : 'Slam', value: String(slam.adjusted), op: '=', cls: 'on' },
+  ]
+}
+
+/** Why the Slam read that zone's armor: the head from raw Impact 7, the torso below. Blunt armor only. */
+export const slamZoneWhy = (slam: CombatSlam): string =>
+  (slam.zone === 'head' ? `Impact ${slam.impact} is 7 or more: the head's Blunt armor counts.` : `Impact ${slam.impact} is under 7: the torso's Blunt armor counts.`)
+
+/** The Slam row's box: its row, severity and Trauma, then the table's own words. */
+export function slamBox(attack: CombatAttack): WoundBoxWords {
+  const slam = attack.maneuver!.slam!
+  const row = attack.row!
+  return {
+    head: `Slam / Takedown · ${slam.row}`, tag: null,
+    severity: { cls: SEVERITY_CLASSES[row.severity], name: row.severity }, trauma: `Trauma ${row.trauma ? `+${row.trauma}` : '0'}`, title: `${row.name}.`, body: row.text,
+  }
 }
 
 /** "Success. 12 is at or under 30.", saying which die was kept under Advantage or Disadvantage. */

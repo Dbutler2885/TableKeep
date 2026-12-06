@@ -551,3 +551,5 @@
 .shell-root[data-theme="lubec"] .lubec-combat .hold-level .label { margin: 0; }
 .shell-root[data-theme="lubec"] .lubec-combat .hold-level input { width: 4.5rem; padding: .3rem .45rem; font: 800 .95rem/1.2 var(--lubec-type); color: var(--lubec-ink); background: #fffdf4; border: 2px solid var(--lubec-ink); }
 .shell-root[data-theme="lubec"] .lubec-combat .hold-fix-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; }
+/* A takedown's posture line sits under the Slam row's box, not against it. */
+.shell-root[data-theme="lubec"] .lubec-combat .slam-down { margin-top: .7rem; }
