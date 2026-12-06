@@ -24,6 +24,8 @@ export type AttackCommands = {
   land: (actorKey: string, part: string) => AttackAct
   strength: (actorKey: string, called?: CombatCalled | null) => AttackAct
   check: (actorKey: string, called?: CombatCalled | null) => AttackAct
+  /** Bottom's controller rolls the Body Save a choke kept on past GC3 triggered (GC4). */
+  chokeSave: (actorKey: string, called?: CombatCalled | null) => AttackAct
   /** The target of a maneuver rolls Strength to resist, and commits its result. */
   resist: (actorKey: string, called?: CombatCalled | null) => AttackAct
   /** The holder takes the hold: its row, the arm it ties up, and any free drop it needs. */
@@ -81,6 +83,7 @@ export function attackCommands(scope: CampaignScope, live: LubecLiveFight, send:
     land: (actorKey, part) => act(actorKey, { type: 'land', part }),
     strength: (actorKey, called) => act(actorKey, { type: 'strength', ...calledOf(called) }),
     check: (actorKey, called) => act(actorKey, { type: 'check', ...calledOf(called) }),
+    chokeSave: (actorKey, called) => act(actorKey, { type: 'chokeSave', ...calledOf(called) }),
     resist: (actorKey, called) => act(actorKey, { type: 'resist', ...calledOf(called) }),
     grip: (actorKey, choice) => act(actorKey, { type: 'grip', ...choice }),
     chokeMode: (actorKey, choke) => act(actorKey, { type: 'chokeMode', choke }),

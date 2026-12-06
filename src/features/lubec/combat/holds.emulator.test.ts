@@ -67,13 +67,13 @@ async function seeded(uid: string, id: string, actorKey: string | null, payload:
 const clinch = { targetKey: ROY, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'clinch', defense: null }
 const between = (low: number, high: number) => (die: number) => die >= low && die <= high
 
-/** Round 1 with Wayne fastest: Roy guards against him with Full Defense (or declares `royAim`), Wayne declares `aim`, and Wayne's turn opens. */
-async function toWayneTurn(aim: object = clinch, royAim: object | null = null) {
+/** Round 1 (or `round`) with Wayne fastest: Roy guards against him with Full Defense (or declares `royAim`), Wayne declares `aim`, and Wayne's turn opens. */
+async function toWayneTurn(aim: object = clinch, royAim: object | null = null, round = 1) {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore()
     const { state } = (await getDoc(ref(db, `combats/${FIGHT}`))).data() as CombatFight
     const order = [HERO, ROY]
-    await updateDoc(ref(db, `combats/${FIGHT}`), { state: { ...state, round: 1, phase: 'movement', stageInstanceId: 'movement-1', order, movementComplete: false, pendingActions: order.map((combatantKey) => ({ combatantKey, action: 'movement' })) } })
+    await updateDoc(ref(db, `combats/${FIGHT}`), { state: { ...state, round, phase: 'movement', stageInstanceId: 'movement-1', order, movementComplete: false, pendingActions: order.map((combatantKey) => ({ combatantKey, action: 'movement' })) } })
   })
   const stay = { choice: 'stay', pickup: null }
   expect(await act('player', 'move-hero', HERO, { type: 'move', ...stay })).toMatchObject({ ok: true })
@@ -315,6 +315,67 @@ describe('Ground holds, through the transaction (R4.4, R4.5, the choke countdown
     // Reloaded, the choke has landed once and does not land again.
     expect(await act('gm', 'refresh-after', null, { type: 'refresh' })).toMatchObject({ ok: true })
     expect((await readFight(as('gm'))).state.woundOutbox).toEqual([])
+  })
+})
+
+describe('GC4, choked past out, through the transaction (A23)', () => {
+  const breakFree = { targetKey: ROY, weaponItemId: LUBEC_MANEUVER_ID, attackId: 'breakFree', defense: null }
+
+  /** Roy has kept a choke on Wayne since GC3 landed at the end of round 1; Wayne's Break Free misses in round 2 and the round ends. */
+  async function pastOut() {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore()
+      const { state } = (await getDoc(ref(db, `combats/${FIGHT}`))).data() as CombatFight
+      const choke = { id: 'pair-choke', kind: 'ground', holderKey: ROY, heldKey: HERO, level: 6, row: 'G4', holderHands: ['left', 'right'], pinned: [], choke: { started: 0, due: 1, roll: 1, landed: 1 } }
+      const combatants = state.combatants.map((entry) => (entry.key === HERO || entry.key === ROY ? { ...entry, grounded: true } : entry))
+      await updateDoc(ref(db, `combats/${FIGHT}`), { 'state.pairs': [choke], 'state.combatants': combatants })
+    })
+    await toWayneTurn(breakFree, null, 2)
+    expect((await seeded('player', 'roll-hero', HERO, { type: 'roll', aim: breakFree }, { attack: [between(90, 99)] })).outcome).toMatchObject({ ok: true })
+    expect(await act('gm', 'continue', null, { type: 'continue' })).toMatchObject({ ok: true })
+  }
+
+  it('triggers one Body Save for both seats; the fight cannot close over it, and the player\'s failed Save, replayed once, lands Stress and one countdown from round 2', async () => {
+    await pastOut()
+    for (const uid of ['player', 'gm']) {
+      const { state } = await readFight(as(uid))
+      expect(state).toMatchObject({ round: 3, phase: 'movement', chokeSaves: [{ heldKey: HERO, holderKey: ROY, round: 2 }] })
+      expect(state.pairs).toEqual([expect.objectContaining({ id: 'pair-choke', choke: expect.objectContaining({ landed: 1, escalated: 2 }) })])
+    }
+    expect(await act('gm', 'close', null, { type: 'close' })).toEqual({ ok: false, reason: "Wayne's Body Save for the choke comes first." })
+    // Roy's account has no Save to roll: it is Wayne's.
+    expect(await act('gm', 'save-roy', ROY, { type: 'chokeSave' })).toEqual({ ok: false, reason: 'There is no Body Save waiting.' })
+    const before = (await getDoc(ref(as('player'), 'characters/hero'))).data()!.lubec.counters
+    const { next, outcome } = await seeded('player', 'save-hero', HERO, { type: 'chokeSave' }, { check: [between(95, 100)] })
+    expect(outcome).toMatchObject({ ok: true })
+    expect(await commit(as('player'), structuredClone(next), 'player')).toEqual(outcome)
+    const { state } = await readFight(as('player'))
+    expect(state.chokeSaves).toEqual([])
+    const countdown = state.countdowns!.find((entry) => entry.key === HERO)!
+    expect(countdown).toMatchObject({ kind: 'critical' })
+    expect(countdown.dueRound - 2).toBeGreaterThanOrEqual(1)
+    expect(countdown.dueRound - 2).toBeLessThanOrEqual(4)
+    await drainCombatWounds(as('gm'), { ...scope, fightId: FIGHT }, 'gm')
+    const wayne = (await getDoc(ref(as('player'), 'characters/hero'))).data()!.lubec
+    expect(wayne.counters.trauma).toBe(before.trauma)
+    expect(wayne.counters.stress).toBe(before.stress + 1)
+    const card = (wayne.effects as { name: string; countdown?: { rounds: number }; combatOrigin?: { originatingRound: number } }[]).find((effect) => effect.name === 'Choked past out')!
+    expect(card.combatOrigin).toMatchObject({ originatingRound: 2 })
+    expect(2 + card.countdown!.rounds).toBe(countdown.dueRound)
+    // The GM's Release after the Save ends the hold, not the countdown.
+    expect(await act('gm', 'release', null, { type: 'adjustHold', pairId: 'pair-choke', release: true })).toMatchObject({ ok: true })
+    expect((await readFight(as('gm'))).state.countdowns).toEqual(state.countdowns)
+  })
+
+  it('lets the GM roll the Save for an absent player, and a Save that succeeds starts no countdown and charges nothing', async () => {
+    await pastOut()
+    const before = (await getDoc(ref(as('player'), 'characters/hero'))).data()!.lubec.counters
+    expect((await seeded('gm', 'save-for-hero', HERO, { type: 'chokeSave' }, { check: [between(1, 5)] })).outcome).toMatchObject({ ok: true })
+    const { state } = await readFight(as('player'))
+    expect(state.chokeSaves).toEqual([])
+    expect(state.countdowns ?? []).toEqual([])
+    expect(state.woundOutbox).toEqual([])
+    expect((await getDoc(ref(as('player'), 'characters/hero'))).data()!.lubec.counters).toEqual(before)
   })
 })
 

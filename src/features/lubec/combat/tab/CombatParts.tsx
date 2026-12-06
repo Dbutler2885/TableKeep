@@ -32,12 +32,12 @@ export function CombatStepper({ steps, now }: { steps: readonly string[]; now: n
   )
 }
 
-type WindowProps = { title: string; stepper: ReactNode; children: ReactNode; foot?: ReactNode; action?: ReactNode }
+type WindowProps = { title: string; stepper: ReactNode; children: ReactNode; foot?: ReactNode; action?: ReactNode; className?: string }
 
 /** The attack prototype's window, placed in the page: what this viewer must do, or who the fight waits on. */
-export function CombatWindow({ title, stepper, children, foot, action }: WindowProps) {
+export function CombatWindow({ title, stepper, children, foot, action, className }: WindowProps) {
   return (
-    <section className="lubec-fight inpage" aria-label={title}>
+    <section className={className ? `lubec-fight inpage ${className}` : 'lubec-fight inpage'} aria-label={title}>
       <div className="section-head"><h2>{title}</h2>{stepper}{action ? <span className="head-action">{action}</span> : null}</div>
       <div className="fight-body">{children}</div>
       {foot ? <div className="step-foot">{foot}</div> : null}

@@ -77,6 +77,8 @@
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > :is(.lubec-fight.inpage, .bigwait) { grid-row: 2; }
   /* A finished Sneak Attack's result keeps its row while the grants come back in the one below. */
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > :is(.lubec-fight.inpage, .bigwait) ~ :is(.lubec-fight.inpage, .bigwait) { grid-row: 3; }
+  /* A GC4 Body Save above the phase's window takes only the room it needs; the phase keeps the rest. */
+  .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid:has(> .lubec-fight.choke-save) { grid-template-rows: 2.1rem auto; }
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > .last-outcome .outcome { display: flex; gap: 0.7rem; align-items: baseline; height: 100%; padding: 0 0.7rem; overflow: hidden; }
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > .last-outcome .outcome h4 { flex: none; margin: 0; font-size: 1rem; line-height: 2rem; white-space: nowrap; }
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > .last-outcome .outcome p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -43,7 +43,7 @@ function finalWoundOf(row: LubecWoundTableRow, pick: number | null) {
 }
 
 /** The row as the attack keeps it; a d2 row keeps the one wound it rolled, a final row the rolls it asks for. */
-function storedRow({ table, location, row }: LubecLocatedWoundRow, pick: number | null): CombatWoundRow {
+export function storedRow({ table, location, row }: LubecLocatedWoundRow, pick: number | null): CombatWoundRow {
   if (row.outcome) {
     const rolls = lubecLandingRolls(row, pick)
     const first = rolls[0]
@@ -99,7 +99,7 @@ function applyProvisional(state: CombatState, attack: CombatAttack, applied: App
   return closeAttack({ ...state, woundOutbox: [...state.woundOutbox, wound] }, { ...attack, rowOutcome: applied.text, rowTrauma: applied.trauma }, 'wounded')
 }
 
-const snapshotCheck = (check: CombatCheckRoll): LubecWoundRolledCheck => ({
+export const snapshotCheck = (check: CombatCheckRoll): LubecWoundRolledCheck => ({
   purpose: { 'fist-catch': 'Catch their fist', concussion: 'Concussion', prevention: 'Prevent the countdown', retention: 'Keep hold' }[check.purpose ?? 'concussion'],
   kind: check.kind, against: check.against, mode: check.advantage, target: check.target, dice: check.dice, result: check.result, success: check.success, stress: check.stress,
 })
@@ -230,7 +230,7 @@ export function readTableRow(fight: CombatFight, attack: CombatAttack, entropy: 
  * Every landing roll a final row asks for, in order, against the target's sheet as it stands, before this wound;
  * a missed fist catch stops there, and an empty struck hand has nothing to keep hold of.
  */
-function rollLanding(record: CombatSheet, row: CombatWoundRow, part: string, fightId: string, round: number, entropy: CombatEntropy, called: LubecModeSource[]): CombatCheckRoll[] {
+export function rollLanding(record: CombatSheet, row: CombatWoundRow, part: string, fightId: string, round: number, entropy: CombatEntropy, called: LubecModeSource[]): CombatCheckRoll[] {
   const modifiers = combatInputModifiers(record.sheet, { fightId, round })
   const checks: CombatCheckRoll[] = []
   for (const spec of row.rolls ?? []) {

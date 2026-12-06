@@ -78,6 +78,8 @@ const SHEET_DEPENDENCIES: Readonly<Record<string, SheetDependency>> = {
   roll: actorSheet,
   split: actorSheet,
   defend: actorSheet,
+  // GC4's Body Save reads Bottom's own sheet, as any landing Save does.
+  chokeSave: actorSheet,
   catch: actorSheet,
   strength: actorSheet,
   resist: actorSheet,

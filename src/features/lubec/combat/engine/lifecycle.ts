@@ -19,6 +19,7 @@ import { combatFloorDropHandlers } from './floorDrop'
 import { combatManeuverHandlers } from './maneuvers'
 import { combatHoldHandlers } from './holds'
 import { combatStartHoldHandlers } from './startHolds'
+import { combatChokeSaveHandlers } from './chokeSaves'
 import { settlePairs } from './pairs'
 import type { CombatWound } from '../woundTypes'
 import type { Combatant, CombatCommand, CombatHandler, CombatPlan, CombatRecords, CombatState, StartPayload } from './types'
@@ -67,6 +68,9 @@ export { settleCombatAttack }
 const close: CombatHandler = (command, records, authority) => {
   requireGm(authority)
   const fight = requireLiveContext(command, records, authority)
+  // A triggered GC4 Body Save is resolved normally, before the fight's closing ticks can be written.
+  const waiting = fight.state.chokeSaves?.[0]
+  if (waiting) throw new Error(`${fight.state.combatants.find((entry) => entry.key === waiting.heldKey)?.name ?? 'Someone'}'s Body Save for the choke comes first.`)
   if (fight.state.closing) return { fight, items: [], logs: [] }
   const round = fight.state.round
   const closings: CombatWound[] = fight.state.combatants.map((entry) => ({
@@ -109,7 +113,7 @@ const interrupt: CombatHandler = (command, records, authority) => {
   return { fight: { ...fight, state: settleCombatAttack(fight.state) }, items: [], logs: [{ event: 'Attack interrupted: attacker Out.', actor: attacker.key }] }
 }
 
-export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers, ...combatFloorDropHandlers, ...combatManeuverHandlers, ...combatHoldHandlers, ...combatStartHoldHandlers }
+export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers, ...combatFloorDropHandlers, ...combatManeuverHandlers, ...combatHoldHandlers, ...combatStartHoldHandlers, ...combatChokeSaveHandlers }
 
 /** A command that changes what someone holds publishes their hands with it, so a Disarm never names what has gone. */
 function withHeldPublished(plan: CombatPlan): CombatPlan {

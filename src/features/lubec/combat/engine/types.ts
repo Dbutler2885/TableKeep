@@ -113,11 +113,15 @@ export type CombatPair = {
   pinned: CombatHand[]
   /**
    * A Ground choke's countdown (the spec's choke countdown): rolled d4 when the choke started in `started`, due at the
-   * end of round `due` while the same choke is kept on. Absent when no choke is on. `landed` is the round GC3 landed in.
+   * end of round `due` while the same choke is kept on. Absent when no choke is on. `landed` is the round GC3 landed in,
+   * `escalated` the round GC4 did, which it does once.
    */
   choke?: CombatChoke | null
 }
-export type CombatChoke = { started: number; due: number; roll: number; landed?: number }
+export type CombatChoke = { started: number; due: number; roll: number; landed?: number; escalated?: number }
+
+/** GC4 triggered at the end of `round` on Bottom (`heldKey`): one Body Save, rolled by Bottom's controller, still to come. */
+export type CombatChokeSave = { id: string; heldKey: string; holderKey: string; round: number }
 /** One thing in a combatant's hands, published for the table: a stack keeps its quantity. */
 export type CombatHeldItem = { itemId: string; name: string; qty: number; hands: 'left' | 'right' | 'both' }
 /** What the attacker picked: target, weapon and use, and at most one named Defense line from the same Handle pool. */
@@ -288,6 +292,8 @@ export type CombatState = {
   woundOutbox: CombatWound[]
   woundAcknowledgements: CombatWoundAcknowledgement[]
   pendingActions?: CombatPendingAction[]
+  /** GC4 Body Saves triggered and not yet rolled; the round they wait in cannot end until each is. */
+  chokeSaves?: CombatChokeSave[]
   /** Keys fastest first, set once every initiative is in. */
   order?: string[]
   /** Who has had their attack this round, fastest first. */

@@ -4,6 +4,7 @@ import type { CombatWound } from '../woundTypes'
 import { withWoundSchedule } from './attackTableRow'
 import type { CombatLog } from './combatFeedback'
 import type { CombatEntropy } from './commandEntropy'
+import { withChokesEscalated } from './chokeSaves'
 import { withLostStages } from './stages'
 import type { CombatPair, CombatState } from './types'
 import { lubecLanded, lubecRollAmounts } from './woundLanding'
@@ -40,12 +41,16 @@ function chokeWound(state: CombatState, pair: CombatPair, index: number, entropy
   return { wound, landing: lifetime.public! }
 }
 
-/** Every choke due at this round's end lands GC3 once, recorded on its pair so it never lands again. */
+/**
+ * Every choke due at this round's end lands GC3 once, recorded on its pair so it never lands again; a choke whose GC3
+ * landed last round and is still on triggers GC4 once first.
+ */
 export function withChokesDue(state: CombatState, entropy: CombatEntropy): { state: CombatState; logs: CombatLog[] } {
-  const due = dueNow(state)
-  if (!due.length) return { state, logs: [] }
-  let next = state
-  const logs: CombatLog[] = []
+  const escalated = withChokesEscalated(state, entropy)
+  const due = dueNow(escalated.state)
+  if (!due.length) return escalated
+  let next = escalated.state
+  const logs: CombatLog[] = [...escalated.logs]
   due.forEach((pair, index) => {
     const { wound, landing } = chokeWound(next, pair, index, entropy)
     const staged = landing.losses.reduce<CombatState>((current, loss) => withLostStages(current, pair.heldKey, loss.rounds, loss.reason, LUBEC_CHOKE_GC3.name), next)
