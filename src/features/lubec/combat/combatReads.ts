@@ -93,6 +93,8 @@ const SHEET_DEPENDENCIES: Readonly<Record<string, SheetDependency>> = {
   pass: actorSheet,
   floorPickup: actorSheet,
   drop: actorSheet,
+  // The GM's starting hold reads the holder's hands.
+  startHold: (command, fight, authority) => gmOnly(authority, selectionsOf((fight?.state.combatants ?? []).filter((entry) => entry.key === command.payload.holderKey))),
   adjustHold: (command, fight, authority) => gmOnly(authority, selectionsOf((fight?.state.combatants ?? []).filter((entry) => fight?.state.pairs?.some((pair) => pair.id === command.payload.pairId && pair.holderKey === entry.key)))),
   return: (command, fight, authority) => gmOnly(authority, selectionsOf((fight?.state.combatants ?? []).filter((entry) => entry.key === command.payload.combatantKey))),
 }

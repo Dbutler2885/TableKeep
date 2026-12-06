@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
 import { emulatorPort } from '../../../../vitest.emulatorEndpoint'
 import { firestoreRules } from '../../../../vitest.firestoreRules'
 import { lubecCharacterSheet } from '../../ruleSets/lubec/sheetFixtures'
@@ -315,5 +315,63 @@ describe('Ground holds, through the transaction (R4.4, R4.5, the choke countdown
     // Reloaded, the choke has landed once and does not land again.
     expect(await act('gm', 'refresh-after', null, { type: 'refresh' })).toMatchObject({ ok: true })
     expect((await readFight(as('gm'))).state.woundOutbox).toEqual([])
+  })
+})
+
+describe('starting in a hold, a granted grapple, and End, through the transaction (R5.3, R5.4, R7.2, A14)', () => {
+  const choke = { type: 'startHold', holderKey: ROY, heldKey: HERO, kind: 'ground', level: 6, row: 'G4' }
+  const gmDropped = async () => (await getDocs(collection(as('gm'), root, 'gmItems'))).docs.filter((entry) => entry.data().status === 'dropped').map((entry) => entry.id).sort()
+  const sameState = async () => {
+    const [gm, player] = [(await readFight(as('gm'))).state, (await readFight(as('player'))).state]
+    expect(player.pairs).toEqual(gm.pairs)
+    return gm
+  }
+
+  it('starts Roy choking Wayne before initiative: the GM\'s alone, replayed once, on the table for both, and gone with End', async () => {
+    expect(await act('player', 'start-hold-player', null, choke)).toMatchObject({ ok: false })
+    const start = await command(as('gm'), 'start-hold', null, choke)
+    const first = await commit(as('gm'), start, 'gm')
+    expect(first).toMatchObject({ ok: true })
+    expect(await commit(as('gm'), structuredClone(start), 'gm')).toEqual(first)
+    const state = await sameState()
+    expect(state.pairs).toEqual([expect.objectContaining({ kind: 'ground', holderKey: ROY, heldKey: HERO, level: 6, row: 'G4', holderHands: ['left', 'right'], choke: expect.objectContaining({ started: 0 }) })])
+    expect(state.combatants.filter((entry) => entry.grounded).map((entry) => entry.key).sort()).toEqual([HERO, ROY])
+    // Wayne is already held: a second start is refused, and the hold rides into initiative.
+    expect(await act('gm', 'start-again', null, { ...choke, holderKey: HERO, heldKey: ROY })).toEqual({ ok: false, reason: 'Wayne is already in a hold.' })
+    expect(await act('gm', 'begin', null, { type: 'begin' })).toMatchObject({ ok: true })
+    expect((await sameState()).pairs).toHaveLength(1)
+    expect(await act('gm', 'start-late', null, choke)).toEqual({ ok: false, reason: 'A fight starts in a hold only before initiative.' })
+    expect(await act('gm', 'end', null, { type: 'end' })).toMatchObject({ ok: true })
+    expect(await readFight(as('player'))).toMatchObject({ status: 'ended', state: { pairs: [] } })
+  })
+
+  it('finishes a granted Clinch before initiative, drops the knife to the Floor, and End exports exactly that; the next fight starts unheld', async () => {
+    expect(await act('gm', 'grant', null, { type: 'grant', combatantKey: HERO })).toMatchObject({ ok: true })
+    expect(await act('player', 'aim-hero', HERO, { type: 'aim', aim: clinch })).toMatchObject({ ok: true })
+    expect((await seeded('player', 'roll-hero', HERO, { type: 'roll', aim: clinch }, { attack: [between(50, 59), between(50, 59)] })).outcome).toMatchObject({ ok: true })
+    // Roy, who declared nothing, defends on the spot.
+    expect((await readFight(as('gm'))).state.attack).toMatchObject({ step: 'defense', attackerKey: HERO })
+    expect((await seeded('gm', 'defend-roy', ROY, { type: 'defend', split: { amount: 0 } }, { defense: [between(90, 100)] })).outcome).toMatchObject({ ok: true })
+    expect((await seeded('player', 'strength-hero', HERO, { type: 'strength' }, { 'maneuver-strength': [between(20, 29)] })).outcome).toMatchObject({ ok: true })
+    expect((await seeded('gm', 'resist-roy', ROY, { type: 'resist' }, { 'maneuver-resist': [between(90, 100)] })).outcome).toMatchObject({ ok: true })
+    expect(await act('gm', 'begin-early', null, { type: 'begin' })).toMatchObject({ ok: false })
+    expect(await act('gm', 'start-hold-mid', null, { ...choke, holderKey: ROY, heldKey: HERO })).toEqual({ ok: false, reason: 'Finish the granted attack first.' })
+    expect(await act('player', 'grip-hero', HERO, { type: 'grip', row: 'C4', drop: ['knife'] })).toMatchObject({ ok: true })
+    const state = await sameState()
+    expect(state).toMatchObject({ round: 0, phase: 'before-initiative', attack: { closed: true, outcome: 'succeeded' } })
+    expect(state.pairs).toEqual([expect.objectContaining({ kind: 'clinch', holderKey: HERO, heldKey: ROY, level: 7, row: 'C4' })])
+    expect(state.floor.map((record) => record.item.id)).toEqual(['knife'])
+    expect(await act('gm', 'end', null, { type: 'end' })).toMatchObject({ ok: true })
+    expect(await gmDropped()).toEqual(['knife'])
+    expect(await readFight(as('player'))).toMatchObject({ status: 'ended', state: { pairs: [], floor: [] } })
+    expect(await act('gm', 'end-again', null, { type: 'end' })).toMatchObject({ ok: false })
+    expect(await gmDropped()).toEqual(['knife'])
+    // A second fight is its own session: nobody held, nobody down from the first.
+    const next = createCombatCommand({ ...scope, id: 'start-2', fightId: 'fight-2', round: 0, phase: 'setup', stageInstanceId: 'setup', actorKey: null, interactionSequence: 0 },
+      { type: 'start', combatants: [{ kind: 'character', sheetId: 'hero' }, { kind: 'npc', sheetId: 'roy' }], floor: [] }, () => 'seed')
+    expect(await commit(as('gm'), next, 'gm')).toMatchObject({ ok: true })
+    const second = ((await getDoc(ref(as('player'), 'combats/fight-2'))).data() as CombatFight).state
+    expect(second.pairs ?? []).toEqual([])
+    expect(second.combatants.some((entry) => entry.grounded)).toBe(false)
   })
 })

@@ -92,7 +92,7 @@ function WindowChoices({ body, draft, setDraft, model }: ChoicesProps) {
   return (
     <>
     <LubecFightWindowContent
-      maneuvers={declared}
+      maneuvers
       request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, hands: model.hands, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
       focusTarget targets={orderedTargets(body.state, body.attacker, model.targets, declaredAtAttacker(body.state, body.attacker))} targetNote={targetNote(body.state)} onInventory={body.onInventory}
       targetLocked={declared && !gone.target && !gone.position} weaponLocked={weaponLocked}

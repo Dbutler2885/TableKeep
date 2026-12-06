@@ -6,7 +6,7 @@ import { createCombatCommand } from '../commandJournal'
 import type { CombatCalled } from '../engine/combatModes'
 import type { CombatAim, CombatCommand, CombatMovementChoice, CombatPickupClaim } from '../engine/types'
 import type { CombatSend } from '../useLubecCombatSend'
-import type { AdjustHold } from './HoldCorrection'
+import type { AdjustHold, StartHold } from './HoldCorrection'
 
 /** Null when the table accepted the act; otherwise its reason. */
 export type AttackAct = Promise<string | null>
@@ -48,6 +48,8 @@ export type AttackCommands = {
   repairSplit: (actorKey: string, defense: number) => AttackAct
   /** The GM releases or corrects one hold, named by its id. */
   adjustHold: AdjustHold
+  /** The GM starts the fight with a hold in place, before initiative. */
+  startHold: StartHold
 }
 
 /** A Movement choice as sent: Pick up names the exact Floor record and quantity it claims. */
@@ -98,5 +100,6 @@ export function attackCommands(scope: CampaignScope, live: LubecLiveFight, send:
     continueResults: () => act(null, { type: 'continue' }),
     repairSplit: (actorKey, defense) => act(actorKey, { type: 'repairSplit', defense }),
     adjustHold: (pairId, change) => act(null, { type: 'adjustHold', pairId, ...change }),
+    startHold: (hold) => act(null, { type: 'startHold', ...hold }),
   }
 }

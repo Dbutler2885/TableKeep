@@ -152,8 +152,8 @@ function CombatGmLive({ campaign, live, userId, roster, writers, send, tool, onT
   const viewer = { role: 'gm' as const, userId, actingFor: actingNow(actingFor, attackId, state.stageInstanceId) }
   const actFor = (key: string) => setActingFor({ attackId, stage: state.stageInstanceId, key })
   const people = useOutTool(campaign, live, send, setError)
-  const adjustHold = attackCommands({ groupId: campaign.groupId, campaignId: campaign.id }, live, send).adjustHold
-  const tools = <CombatGmTools tool={tool} onTool={onTool} state={state} onAdjustHold={adjustHold} actingFor={viewer.actingFor} onActFor={actFor} onStopActing={() => setActingFor(null)} />
+  const { adjustHold, startHold } = attackCommands({ groupId: campaign.groupId, campaignId: campaign.id }, live, send)
+  const tools = <CombatGmTools tool={tool} onTool={onTool} state={state} onAdjustHold={adjustHold} onStartHold={startHold} actingFor={viewer.actingFor} onActFor={actFor} onStopActing={() => setActingFor(null)} />
   const middle = <CombatPhaseMiddle campaign={campaign} live={live} viewer={viewer} roster={roster} send={send} onActFor={actFor} />
   const placement = tool === 'place' ? <div className="floor-placement"><CombatItemPicker items={items} onPlace={(item, qty) => void placeOnFloor(item, qty)} withCount busy={placing} /><button type="button" className="btn line small" disabled={placing} onClick={() => onTool('')}>Cancel placement</button></div> : null
   const effects: CombatEffectsAccess = { roster, writers, scope: { groupId: campaign.groupId, campaignId: campaign.id }, viewer: { role: 'gm', userId } }

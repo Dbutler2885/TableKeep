@@ -18,6 +18,7 @@ import { combatSplitRepairHandlers } from './splitRepair'
 import { combatFloorDropHandlers } from './floorDrop'
 import { combatManeuverHandlers } from './maneuvers'
 import { combatHoldHandlers } from './holds'
+import { combatStartHoldHandlers } from './startHolds'
 import { settlePairs } from './pairs'
 import type { CombatWound } from '../woundTypes'
 import type { Combatant, CombatCommand, CombatHandler, CombatPlan, CombatRecords, CombatState, StartPayload } from './types'
@@ -108,7 +109,7 @@ const interrupt: CombatHandler = (command, records, authority) => {
   return { fight: { ...fight, state: settleCombatAttack(fight.state) }, items: [], logs: [{ event: 'Attack interrupted: attacker Out.', actor: attacker.key }] }
 }
 
-export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers, ...combatFloorDropHandlers, ...combatManeuverHandlers, ...combatHoldHandlers }
+export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers, ...combatFloorDropHandlers, ...combatManeuverHandlers, ...combatHoldHandlers, ...combatStartHoldHandlers }
 
 /** A command that changes what someone holds publishes their hands with it, so a Disarm never names what has gone. */
 function withHeldPublished(plan: CombatPlan): CombatPlan {

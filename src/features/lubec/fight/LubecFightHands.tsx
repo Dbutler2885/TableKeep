@@ -6,7 +6,7 @@ import { LubecFightCardWords, LubecFightGlyph } from './LubecFightWeaponContent'
 import { lubecFightAttacks, lubecFightCells, lubecFightFists, type LubecFightCell } from './lubecFightWeapons'
 import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID, lubecCombatantGear, lubecCombatantWielder, lubecMayKick, lubecOpenAttacks, lubecRequestHands, type LubecFightRequest } from './lubecFightRequest'
 
-type HandsProps = { request: LubecFightRequest; onInventory: (hands: LubecHands) => void; onWeapon: (id: string) => void; readOnly?: boolean; weaponLocked?: boolean; /** Offer maneuvers, which take no hand: only a round's Declare can resolve one. */ maneuvers?: boolean }
+type HandsProps = { request: LubecFightRequest; onInventory: (hands: LubecHands) => void; onWeapon: (id: string) => void; readOnly?: boolean; weaponLocked?: boolean; /** Offer maneuvers, which take no hand: a round's Declare and a granted Sneak Attack resolve them; the Fight tab does not. */ maneuvers?: boolean }
 type HandOption = { cell: LubecFightCell; hands: LubecHands; weaponId: string | null; refused: string | null }
 
 const FREE_GLYPH = 'M7 11V7.5a1.5 1.5 0 0 1 3 0V10M10 9.5V6.5a1.5 1.5 0 0 1 3 0V10M13 9.5V7a1.5 1.5 0 0 1 3 0v3.5M16 10V9a1.5 1.5 0 0 1 3 0v4.5c0 3.6-2.6 6.5-6.2 6.5h-1.1c-2.2 0-4-1-5.2-2.8L5 15.2a1.6 1.6 0 0 1 2.3-2.1L9 14.5'

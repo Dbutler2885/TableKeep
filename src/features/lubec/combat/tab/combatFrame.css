@@ -208,6 +208,8 @@
   /* The question takes its own line above Full Defense and the Handle. */
   .shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row { flex-wrap: wrap; height: auto; }
   .shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row .ask { flex: 1 0 100%; white-space: normal; }
+  /* One grant per row, so each name keeps the room its button leaves. */
+  .shell-root[data-theme="lubec"] .lubec-combat .roster.grants { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* A fighter's chips carry the table's wound names, so they take the second line from their Speed and roll (which
