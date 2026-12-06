@@ -20,7 +20,7 @@ export const LUBEC_CHOKE_TABLE: LubecWoundTable = {
       parts: [LUBEC_CHOKE_PART],
       rows: [
         finalRow(LUBEC_CHOKE_CONTENT_VERSION, 3, 'Serious', 1, 'Knocked unconscious', 'Knocked unconscious for 2d10 minutes with +1d5 Minimum Stress', outcome([UNCONSCIOUS])),
-        finalRow(LUBEC_CHOKE_CONTENT_VERSION, 4, 'Critical', 0, 'Choked past out', 'Body Save. Success prevents the Death Save timer; failure starts a Death Save due d4 rounds after the round it began', outcome([], [], timers('critical'))),
+        finalRow(LUBEC_CHOKE_CONTENT_VERSION, 4, 'Critical', 0, 'Choked past out', 'Body Save. Success prevents the Death Save timer; on failure, record the usual failed-Save Stress and roll d4 for a Death Save due at the end of the trigger round plus that result', outcome([], [], timers('critical'))),
       ],
     },
   ],

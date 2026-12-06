@@ -42,7 +42,7 @@ When two characters work against each other, both make the same kind of Check:
 - If both fail, nothing changes.
 - If the rolls and the Stats are both tied, the existing position or possession holds.
 
-Grapples and takedowns use opposed Strength, and disarms use opposed Handle (see "Grappling, takedowns and disarming").
+Grappling, takedowns and disarming are not Opposed Checks: they are actions with their own roll (see "The grappling roll").
 A race to a place has its own rule (see "Racing someone to a place").
 
 ## Dice and rolls
@@ -517,7 +517,7 @@ Slingshot / Archery needs Campcraft or Hunting first.
 Scrapping, Boxing, Firearms and Slingshot / Archery count only in a fight: they never add to an ordinary Check outside combat.
 
 A character with Scrapping or Boxing is **trained in a fighting skill**.
-That matters for kicking with your hands full (see "Fisticuffs: punches and kicks").
+That matters for kicking (see "Fisticuffs: punches and kicks").
 
 > **Not yet decided:** whether an Expert shooting skill exists as intended, and if not, one will be added.
 > Whether Hunting and Throwing Arm count as fighting or shooting skills (which would mean they count only in a fight).
@@ -549,6 +549,10 @@ Things lying around that someone could grab, such as a dropped bat or a pile of 
 The GM lists them one by one before the fight starts, and can add more at any time.
 A thrown object that is not caught ends up on the ground too.
 
+In the app the things on the ground are the fight's **Floor**.
+Dropping something during a fight is free and puts it on the Floor.
+When the fight ends, anything still on the Floor goes to the GM's dropped items.
+
 ### Sneak Attacks
 
 Before initiative is rolled, the GM may grant a **Sneak Attack**: one immediate attack by someone who caught the other side by surprise.
@@ -558,6 +562,10 @@ Before initiative is rolled, the GM may grant a **Sneak Attack**: one immediate 
 - If it hits, the target may defend on the spot: they put any amount of their own Handle, in tens, on Defense against the attacker and roll it as in "Rolling Defense". They may instead put their whole Handle on it and roll at +10 (Full Defense). This Defense costs them nothing for round 1.
 - Then the hit goes on through hit location, Impact and the wound as usual.
 - A wound from a Sneak Attack starts in round 1, so it can already lower the target's Speed for initiative.
+- A Clinch, Tackle, Trip / Throw or Disarm can be granted as a Sneak Attack too (see "Grappling, takedowns and disarming"). It finishes completely, with both Strength rolls, any hold it makes and any Slam wound, before the next grant or initiative.
+
+The GM can also start the fight with a hold already in place: one fighter holding another in a Clinch, or on top of them on the ground, at a Hold Level and a row that level allows, with hands the holder has free.
+From then on it works exactly like a hold made during a round.
 
 Hitting a sleeping, tied up or unaware target is not a Sneak Attack: the GM rules on it outside the normal attack steps.
 
@@ -587,24 +595,25 @@ The order, fastest first, is Rex, Mirelda, Tommy.
 
 ### Round order
 
-Every round has two halves: everyone **declares**, then everything **resolves**.
+Every round has three stages.
 
-1. **Declare, slowest first.** Starting with the slowest and ending with the fastest, each combatant declares their movement and their action for the round, out loud. Faster characters hear what slower ones are doing before they commit.
-2. **Movement resolves.** Once everyone has declared, all movement happens.
-3. **Attacks resolve, fastest first.** Each attack is resolved in full, one at a time, fastest first, in one pass. Then the next round begins with new declarations.
+1. **Movement.** Everyone chooses their movement (see "Movement"), and all of it resolves before anyone declares an action. Pickups are settled fastest first.
+2. **Declare, slowest first.** Starting with the slowest and ending with the fastest, each combatant declares their action for the round, out loud. Faster characters hear what slower ones are doing before they commit. Anyone whose movement used up their action does not declare.
+3. **Actions resolve, fastest first.** Each action is resolved in full, one at a time, fastest first, in one pass: its rolls, any choice it gives and its immediate effects all settle before the next one starts. Then the next round begins with Movement.
+
+Nothing in a round happens at the same time as anything else: there are no simultaneous strikes, and resisting a grappling move is not a free action.
 
 Initiative order does not change from round to round.
 
 ### Declaring
 
-On your turn to declare, say:
+Your movement was already chosen and resolved in the Movement stage.
+On your turn to declare, say your **action**: an attack (target, weapon and attack) with any Defense lines, a grappling move (see "Grappling, takedowns and disarming"), or no attack and only Defense (see "Splitting Handle between Attack and Defense").
+Attack and Defense are both part of your action: a round gives you your movement and your action, and nothing else.
 
-- **Your movement:** move or stay, run (full or partial), Evasive Movement, stand up, pick up an item, or leave the fight (see "Movement").
-- **Your action:** an attack (target, weapon and attack) with any Defense lines, or no attack and only Defense (see "Splitting Handle between Attack and Defense"). Attack and Defense are both part of your action: a round gives you your movement and your action, and nothing else.
+Everyone can see each declaration, including how much Defense is on each line and who it names.
 
-Everyone can see each declaration, including how much Defense is on each line and who it names, and who is going for which item on the ground.
-
-Some movement uses up your action, and then you have no attack and no Defense that round:
+Some movement uses up your action, and then you have no attack and no Defense that round, and you do not declare:
 
 | Movement | Attack this round? | Defense this round? |
 |---|---|---|
@@ -612,7 +621,7 @@ Some movement uses up your action, and then you have no attack and no Defense th
 | Partial run | Yes | Yes |
 | Full run | No | No |
 | Evasive Movement | No | No |
-| Standing up (failed or no Speed roll) | No | No |
+| Standing up (failed Speed roll) | No | No |
 | Standing up (successful Speed roll) | Yes | Yes |
 | Pick up an item | Yes | Yes |
 | Leave the fight | No | No: you are Out |
@@ -658,12 +667,16 @@ Manual, minute-based, Long Rest, treatment and lasting cards keep their existing
 
 ### Choosing again
 
-By the time your attack comes up, something you declared may be gone.
-You can change your declaration only for what has gone:
+By the time your action comes up, what you declared may no longer be possible.
+You choose again, from where you are now, only for what has changed:
 
 - If your declared target is Out, you may pick a new target.
 - If your declared weapon is no longer in your hand, you may pick another weapon or attack you can make now, or pick up an item from the ground with your action (it goes into a free hand and your turn ends), or pass.
-- If both are still there, you must attack as declared.
+- If you were clinched, knocked down or disarmed before your turn and your declared action is no longer legal, pick a legal action for where you are now. Held with both arms pinned, that is Break Free.
+- If what you declared is still legal, you must do it as declared, even if your position has changed.
+
+Choosing again never gives back an action already used and never rerolls a roll already made.
+If a wound or a Slam row takes your action outright, you do not choose again: the action is lost.
 
 Your still-legal Defense lines stay as declared.
 If a wound makes the split illegal, repair it as described in "When effects start".
@@ -693,7 +706,7 @@ Explicit no-run, no-evasive and crawl-only restrictions remove those choices as 
 
 **Evasive Movement** is ducking, weaving and diving for cover so you are harder to hit from a distance.
 
-- It uses your action for the round: you cannot shoot, attack, reload, use a skill or declare Defense that round.
+- It uses your action for the round: you cannot shoot, attack, reload, use a skill or declare Defense that round, and you do not declare.
 - You move at half speed.
 - When movement resolves, roll Speed (d100 at or under your Speed).
 - On a success, anyone making a ranged attack at you this round takes a Handle penalty from your roll: 10 times half the roll's tens digit, rounded down.
@@ -717,15 +730,23 @@ It succeeds; the tens digit is 4, half of 4 is 2, so ranged attacks at her this 
 
 ### Standing up from prone
 
-Standing up after being knocked down takes your movement and your action for the round.
-Roll Speed first (d100 at or under your Speed): on a success, standing up takes only your movement and you keep your action.
-On a failure you gain the usual failed-Check Stress and have no attack and no Defense that round, because both are part of your action.
+If you are down and nobody holds you, you can choose Stand in the Movement stage, and you always end up standing.
+Roll Speed (d100 at or under your Speed): on a success, standing up takes only your movement and you keep your action.
+On a failure you still stand, but it takes your action too: you gain the usual failed-Check Stress and have no attack and no Defense that round, because both are part of your action.
 Active Speed or Physical Check Disadvantage applies to this Check.
+A crawl-only wound stops you choosing Stand at all, with no roll, and so does being held (see "Grappling, takedowns and disarming").
 While down, choose Stay down or Stand; you cannot Run or move evasively.
-Staying down does not by itself prevent an attack, Defense or picking up an item.
 
+While you are down and nobody holds you:
+
+- you cannot make a melee attack at someone standing;
+- you can still shoot or throw at someone standing, if the attack is otherwise legal;
+- you can fight someone else who is down and unheld as usual, with no bonus for either of you;
+- you can still roll Defense and pick up an item.
+
+Being down by itself gives nobody a Top or Bottom bonus: those come only from a ground hold.
 Knocked down means you fell down.
-Nobody holds you down unless they declared a grapple.
+Nobody holds you down unless they pinned or tackled you.
 While you are down, kicks and blunt swings at you use the "target down" hit location tables (see "Where the hit lands").
 
 ### Picking up items
@@ -774,9 +795,10 @@ Slingshot and bow shots are projectiles: Defense does not work against them.
 Every character can fight barehanded.
 This is **Fisticuffs**, and it has two attacks, Punch and Kick, both with base Impact 0.
 
-- With at least one hand free, you can punch or kick.
-- With both hands full, you can kick only if you are trained in a fighting skill (Scrapping or Boxing). Otherwise you have nothing to fight with until you drop something.
+- To punch, you need a free hand.
+- You can kick only if you are trained in a fighting skill (Scrapping or Boxing), or if your target is on the ground. A free hand alone does not let you kick.
 
+With both hands full and no fighting skill, you can kick only someone on the ground; otherwise you have nothing to fight with until you drop something.
 Dropping something you are holding is free.
 
 ### Hands and holding weapons
@@ -1030,7 +1052,7 @@ She rolls `44` and catches it, and Rex is Out.
 ### Where the hit lands
 
 Once a hit gets past Defense, roll d100 on the hit location table for the attack.
-Use the "target down" column for kicks and blunt swings at someone who is on the ground.
+Use the "target down" column for kicks and blunt swings at someone who is on the ground when the hit location is rolled, whether or not anyone holds them.
 
 | Region | Punch | Kick, standing target | Kick / stomp, target down | Blunt swing, standing target | Blunt swing, target down | Slash | Stab | Thrown object | Firearm |
 |---|---|---|---|---|---|---|---|---|---|
@@ -2135,43 +2157,235 @@ The GM can bring a character who is Out back into the fight.
 Their wounds, effects and initiative stay as they were.
 If they come back before declaring starts, they declare as normal.
 Once declaring has started, they make no attack and roll no Defense for the rest of that round.
+Coming back never restores a hold that ended when they went Out.
 
 ## Grappling, takedowns and disarming
 
-### Takedowns
+### Grappling moves
 
-A takedown is an opposed Strength Check (see "Opposed Checks").
-The winner puts the opponent on the ground and starts on top.
+Grappling moves are actions.
+You declare one in the Declare stage like an attack, and it resolves on your turn in the normal order.
+Nothing about it happens at the same time as anyone else's action: it settles completely, with any choice it gives and its immediate effects, before the next turn.
 
-If someone tries to grapple you or take you down while you attack them, your attack roll is at Advantage, but your Strength roll against the takedown is at Disadvantage.
-The grappler rolls Strength normally.
-The strike and the takedown happen at the same time.
+| Move | What it does |
+|---|---|
+| Clinch | Grab a standing opponent: you are the **Holder** and they are **Held** |
+| Tackle | Take a standing opponent down with a Slam and land on top of them |
+| Trip / Throw | Take a standing opponent down with a Slam; you stay standing and nobody is held |
+| Pin / Mount | Get on top of an opponent who is already down and unheld: you are **Top** and they are **Bottom** |
+| Tighten | As Holder or Top, add to the Hold Level of your hold |
+| Break Free | As Held or Bottom, lower the Hold Level, and end or reverse the hold |
+| Release | As Holder or Top, let go |
+| Disarm | Knock one held weapon or stack out of an opponent's hands onto the Floor |
 
-### Ground position
+A Holder can also Tackle or Trip / Throw the fighter they hold.
+You are in at most one hold at a time, and you cannot start a hold with someone who is already in one.
+There is no three-way grapple and no move to pull someone off another fighter.
+Being knocked down is not a hold: nobody holds you down unless they pinned or tackled you.
 
-- On top, your Handle attacks are at Advantage.
-- On the bottom, your Handle attacks are at Disadvantage.
-- The character on the bottom may attack with fists or try a Strength reversal.
-- If the top character attacks while the bottom character tries a reversal, the top character rolls the opposed Strength Check at Disadvantage; the bottom character rolls normally.
-- If the top character gives up their attack only to keep control, they roll the opposed Strength Check at Advantage.
-- The attack and the reversal happen at the same time: a top character can land a hit and still lose the position.
-- If both opposed Strength rolls fail, the position holds.
+### The grappling roll
 
-Being knocked down is not a ground fight: nobody holds you down unless they declared a grapple.
+Every grappling move uses the same roll.
 
-### Weapons in a ground fight
+1. **Handle.** Roll your attack Handle as for any attack (see "The attack roll and Quality"). It hits strictly under your attack number, and the Quality is the kept roll's tens digit, or your attack number's tens digit on a successful double.
+2. **Defense.** If the target has a Defense line against you, they roll it as usual: a success takes its tens digit plus 1 off the Quality, and a failure takes off nothing. If 0 or less is left, the move stops here and nobody rolls Strength. A hit with Quality 0 and no Defense stops here too.
+3. **Strength.** You and the target each roll Strength: d100 at or under current Strength. A success counts its tens digit; a failure counts 0.
+4. **Impact** = Quality left + your Strength count - the target's Strength count.
 
-- Long weapons such as bats cannot normally be used while fighting on the ground.
-- Short weapons such as knives can be used in a ground grapple.
-- The character on the bottom cannot use weapons, but can still attack with fists.
+At Impact 1 or more the move works.
+At 0 or less it fails: there is no consolation hold and no free counter-takedown.
+
+Break Free is the one exception: the fighter holding you rolls no Strength, so its Impact is Quality left + your Strength count.
+
+- A grappling move adds no weapon Impact and rolls no hit location.
+- With Advantage or Disadvantage on a Strength roll, a success beats a failure, and of two successes the one with the higher tens digit is better.
+- One fitting skill you have adds to your Handle for a grappling move and for your Defense, as for any attack: Scrapping (+10) or Athletics (+10), never both. No skill adds to a Strength roll.
+- Failed Handle, Defense and Strength rolls in a grappling move give no Stress.
+- Full Defense, at +10, is how a Holder or Top guards the hold against Break Free.
+
+### Hands
+
+- Starting a new hold needs free usable hands: with two it is a normal roll, with one your Handle roll is at Disadvantage, and with none you cannot try. Dropping what you hold is free.
+- A Takedown of the fighter you already hold uses the hands already holding them, with no new test.
+- The row your hold is at says which hands it takes and which of the other fighter's arms it pins. A hand on the hold cannot attack or use an item.
+- If the hold you rolled needs more free hands than you have, take a weaker hold, or drop what is in your hands for free and keep the full one. A weaker hold records the top of its own band.
+- A pinned arm cannot use its hand or what that hand holds until it is freed. What it holds stays in the hand.
+- If a hand that is holding becomes unusable, the hold ends at once. A wound to the other hand does not end it.
+
+### Weapons in a hold
+
+In a Clinch or on the ground, both fighters can Punch, use a short melee weapon such as a pocketknife, or fire a short firearm such as a .38 revolver, when the row and a usable hand allow it.
+Long weapons such as bats and shotguns cannot be used in a hold.
+Kicks and throws are not available in a hold.
+A weapon the GM has not classed as short or long can be used in a hold only once the GM records it as short.
+You can attack the fighter you are holding or held by, or anyone else you could normally attack.
+
+### Clinch
+
+A Clinch that works makes you the Holder at a **Hold Level** equal to its Impact.
+The current Hold Level reads a row of the Clinch table, and the row changes as soon as the level does.
+
+- The Holder may Tighten, Tackle or Trip / Throw the Held, Attack at Disadvantage with a free hand if the row allows, use Full Defense, or Release.
+- From Hold Level 5, the Holder's Takedown Handle roll is at Advantage.
+- Held can always Break Free when able to act. Unless both arms are pinned, Held may instead Attack at Disadvantage, or try a Takedown, with a usable arm. With both arms pinned, Break Free is the only choice.
+- At Hold Level 7 or more, Held's Break Free Strength roll is at Disadvantage. Its Handle roll is not.
+- Held cannot move away, Run, move evasively, Stand or Leave.
+- A Clinch ends at once if either fighter is knocked down by something else. The fallen fighter is down and unheld.
+
+At Hold Level 3-4 the Holder picks C2a or C2b, and a pinned arm stays the one picked while the level stays in that band.
+There is no free switch between them.
+A pin of one arm stops that arm being used while any action with the other arm is still possible.
+A pin of both arms leaves Held only Break Free, if they can act.
+
+| Row | Hold Level | Name | Holder | Held | Also |
+|---|---:|---|---|---|---|
+| C1 | 1-2 | Collar grab | One hand occupied | Both arms free | Use ordinary role rules |
+| C2a | 3-4 | Arm tied up | One hand occupied | Holder chooses one arm to pin | Human Shield; gear in the pinned hand stays held and unusable |
+| C2b | 3-4 | Headlock | One arm occupies its hand; other hand available | Both arms free | Human Shield |
+| C3 | 5-6 | Bear hug | Both hands occupied; cannot Attack | Both arms pinned | Human Shield and Takedown Handle Advantage |
+| C4 | 7+ | Crushing lock | Both hands occupied; cannot Attack | Both arms pinned | Human Shield and Takedown Handle Advantage; Held's Break Free Strength at Disadvantage |
+
+A Clinch that rolls 5 or more with only one free hand becomes a C2 row at Hold Level 4, unless the Holder drops what is in the other hand for free and keeps the full row.
+
+### Tackle and Trip / Throw
+
+Both moves take the target down and read the Slam / Takedown table once.
+
+1. Roll the grappling roll. For Trip / Throw, the target's Strength roll is at Advantage.
+2. Once Impact is 1 or more, take off the target's armor once: their head Blunt armor if Impact is 7 or more, otherwise their torso Blunt armor. The result is never less than 1.
+3. That **adjusted number** reads the Slam row, even when taking the armor off moves it from the head band into a torso band.
+4. **Tackle:** you land on top. The same adjusted number is the starting Ground Hold Level. **Trip / Throw:** you stay standing, the target is down and unheld, and nobody is held.
+
+Every row also applies **Taken down**: posture only.
+It is not the wound term Knocked down, and by itself it takes neither the target's action nor their Defense.
+Each row applies its own effects before the next unresolved action; S5 is the first row that can cost an action.
+A takedown inside a Clinch between the same two fighters replaces the Clinch: with a ground hold for a Tackle, and with no hold for a Trip / Throw.
+
+A Tackle that fails can wipe you out: you go down, unheld, if your kept Handle roll is a missed double or the Impact is -2 or less.
+An ordinary miss, a move stopped by Defense, or Impact -1 or 0 does not.
+
+The GM uses ordinary table modifiers for unusual surfaces.
+
+### Slam / Takedown table
+
+Severity stops at Severe.
+
+| Row | Adjusted number | Name | Severity | Trauma | Effects |
+|---|---:|---|---|---:|---|
+| S1 | 1 | Taken down | Minor | 0 | Posture only; no other effect |
+| S2 | 2 | Guard knocked aside | Minor | 0 | Defense rolls at Disadvantage through the end of the next round regardless of hand |
+| S3 | 3 | Winded | Minor | 0 | Physical Checks at Disadvantage through the end of the next round |
+| S4 | 4 | Arm caught under you | Minor | 0 | Roll d10 for the landing side, odd left and even right. Drop what that hand holds to the Combat Floor unless the target succeeds on the existing item-retention Handle Check |
+| S5 | 5 | Breath knocked out | Serious | +1 | Dazed |
+| S6 | 6 | Bruised ribs | Serious | +1 | Strength and Speed Checks at Disadvantage and no Evasive Movement until after 1 Long Rest |
+| S7 | 7 | Head bounced off the floor | Serious | +1 on failed save, 0 on success | Minor Concussion. Make a Body Save: both outcomes are Dazed; failure also applies -10 Handle until 1 Long Rest |
+| S8 | 8+ | Slammed senseless | Severe | +2 | Knocked unconscious for 2d10 minutes and +1d5 Minimum Stress |
+
+Dazed, the item drop, Minor Concussion and Knocked unconscious work as they do for any wound (see "Wounds").
+S4 rolls only the side; it uses no hit location table.
+
+### Pin / Mount and the ground
+
+A standing fighter can Pin / Mount an opponent who is already down and unheld.
+The attacker's Handle roll is at Advantage and the target's Strength roll is at Disadvantage.
+It makes Top and Bottom at a starting Ground Hold Level equal to its Impact, with no Slam and no armor.
+
+- Top may Attack at Advantage with a free usable hand when the row allows, Tighten, use Full Defense, or Release.
+- Bottom can always Break Free when able to act, and may Attack at Disadvantage with at least one unpinned arm.
+- Bottom cannot move, Stand or Leave. Top stays on the ground while the hold lasts.
+- Being on the ground already rules out Run and Evasive Movement for both.
+
+The current Ground Hold Level reads a row of the Ground Control table, and the row changes as soon as the level does.
+Top must still have a free usable hand to Attack, and both fighters stay on the ground.
+A Bottom with one arm pinned may use the other for an Attack at Disadvantage.
+A Bottom with both arms pinned can only Break Free, if able to act.
+
+| Row | Ground Hold Level | Name | Top | Bottom | Also |
+|---|---:|---|---|---|---|
+| G1 | 1-2 | Scramble on top | One hand occupied, one available | Both arms free | Top can Attack at Advantage |
+| G2 | 3-4 | Mounted | Both hands free | Top chooses one arm trapped under a knee | Top can Attack at Advantage |
+| G3 | 5 | Full pin | Both hands occupied; cannot Attack | Both arms pinned | No choke |
+| G4 | 6 | Chokehold | Both hands occupied; cannot Attack | Both arms free | Choke is active |
+| G5 | 7+ | Total lockdown | One hand free without choke; both occupied during choke | Both arms pinned in either mode | Top can Attack at Advantage when a hand is free, or choose to choke instead |
+
+### Break Free, Escape and Reversal
+
+Held or Bottom spends their action on Break Free and takes its Impact off the current Hold Level.
+If the level is still above 0, the hold goes on at the weaker row at once.
+
+- A Clinch ends at 0 or less.
+- A ground hold at exactly 0 ends with both fighters down and unheld.
+- Below 0, Bottom chooses at once: **Escape**, leaving both down and unheld, or **Reverse**, becoming Top at a Hold Level equal to how far below 0 it went. Reversing is part of the same action.
+
+### Tighten and Release
+
+**Tighten** spends the Holder's or Top's action on the grappling roll against the fighter they hold.
+Impact of 1 or more is added to the Hold Level; 0 or less adds nothing and never weakens the hold.
+Armor never reduces a Tighten.
+Top's Tighten is a plain roll: it does not get Pin / Mount's Handle Advantage or the target's Strength Disadvantage.
+
+**Release** spends the Holder's or Top's action and happens on their turn, not before Movement.
+A released Clinch is over.
+Released from the ground, both fighters are down and unheld, and either can Stand in the next round's Movement if able.
+
+### The choke
+
+A choke is on while the ground hold is at G4, or at G5 when Top chooses to choke.
+
+- Top chooses G5's choke or its free hand on reaching G5. On a later turn at G5, Top may switch once, at the start of their action and before any roll, without spending an action. Choosing the choke takes both of Top's hands for that turn, so Top cannot make an Attack that needs a hand.
+- The mode stays between turns. A Dazed Top cannot switch, but keeps the mode they had.
+- **GC1.** When a new choke starts in round R, roll d4: it is due at the end of round R + d4. The round it starts in does not use up a countdown round.
+- **GC2.** While the same choke stays on, the due round does not change, including moving between G4 and a choking G5 and while Top is Dazed. Being choked gives no roll penalty of its own.
+- The choke is cancelled the moment it stops: a step below 6, a switch to G5's free hand, a Release, or the hold ending. A later new choke rolls its own d4.
+- **GC3.** If the choke is still on when it falls due, it lands once: Serious, +1 Trauma, and Knocked unconscious for 2d10 minutes with +1d5 Minimum Stress. Bottom stays held unless something else releases them, and the unconsciousness runs its own course even if the hold later ends.
+- **GC4, Choked past out.** If the same choke is still on through the end of the round after GC3, Bottom makes one Body Save. For example, GC3 at the end of round 4 makes GC4 due at the end of round 5. Success prevents the Death Save timer. On failure, Bottom takes the usual failed-Save Stress and rolls d4: a Death Save is due at the end of the trigger round plus that result. GC4 adds no Trauma or wound penalty of its own, and does not repeat while the same choke goes on.
+- Ending the choke before GC4 cancels it. Once the Body Save is triggered it is resolved normally, before the round can end, and a later Release does not clear a Death Save timer already started. A new choke must start again at GC1 and reach GC3 before it can escalate.
+
+| Row | When | Severity | Trauma | Effect |
+|---|---|---|---:|---|
+| GC3 | The choke falls due while still on | Serious | +1 | Knocked unconscious for 2d10 minutes with +1d5 Minimum Stress |
+| GC4 | The same choke is still on through the end of the round after GC3 | Critical | 0 | Body Save. Success prevents the Death Save timer; on failure, record the usual failed-Save Stress and roll d4 for a Death Save due at the end of the trigger round plus that result |
+
+### Striking into a hold
+
+A standing fighter who is not in a hold can attack someone who is, without joining it.
+
+- An outsider attacking Held, Top or Bottom rolls at Advantage.
+- The Holder, Top and Bottom have no Defense against outsiders. Held keeps their Defense lines.
+- From Clinch Hold Level 3, an outsider attacking the Holder rolls at Disadvantage: the **Human Shield**.
+- When an outsider's ordinary strike at the Holder misses, it hits Held instead, once, at Quality 0, as long as the outsider could attack Held. A player character's miss never lands on another player character. Held defends against it as usual: a successful Defense line against the outsider stops it, and otherwise the hit goes on to hit location with Quality 0. The miss adds no Quality and is not rolled again.
+- An outsider may Disarm a fighter in a hold. A missed Disarm simply misses.
+
+### Wounds, Out and holds
+
+- Dazed, or losing an action, does not end a hold. A Dazed Holder or Top cannot act or use Defense, including against Break Free.
+- A Holder or Top who goes Out, is knocked unconscious, Comatose or Dead, or leaves the fight ends the hold at once. Anyone left on the ground stays down, unheld.
+- Held or Bottom being unconscious, Comatose or Dead keeps the hold, while they are still in the fight.
+- Either fighter going Out or leaving ends the hold for good. Coming back in, or waking up, never restores it.
+- If either fighter goes Out before a grappling move's result is settled, the move ends unresolved: the rolls already made stand, and it makes no hold, no Slam, no wipeout and no item move. Someone else going Out does not stop it.
+
+### Starting and ending a fight in a hold
+
+The GM can start a fight with a hold already in place (see "Sneak Attacks").
+When the fight ends, every hold and every unfinished choke countdown ends with it, and the GM narrates any restraint that goes on.
+Anything left on the Floor goes to the GM's dropped items.
+Wounds already landed, including a GC3 unconsciousness or a GC4 Death Save timer, carry on under their own rules (see "Ending combat with wound effects").
+
+During the fight the GM can correct a hold with **Release / Adjust Hold**: end it, or change its level and row.
+The correction rereads the hold's restrictions and choke from the new state, but it never takes back dice already rolled, wounds already landed or items already moved.
 
 ### Disarming
 
-Declare a Disarm: give up your attack to try to take a held weapon away.
-The weapon-holder still resolves the attack they declared.
-The disarm is an opposed Handle Check (see "Opposed Checks").
-A successful weapon attack still lands even if the weapon is disarmed in the same exchange.
-If the rolls and Handle are exactly tied, the weapon-holder keeps the weapon.
+Declare a Disarm against one specific weapon or stack an opponent is holding.
+It needs no free hand.
+
+1. Roll the grappling roll.
+2. At Impact 1 or more, that weapon or whole stack leaves their hands and goes to the Floor.
+3. At 0 or less, they keep it. Nobody takes it from them.
+
+If what you named is no longer in their hands when your turn comes, nothing is knocked loose and no other item is taken.
+If their declared weapon is gone before their turn, they choose again (see "Choosing again").
+In a hold, Disarm is not an extra action: Holder, Held, Top and Bottom use only the actions their role allows.
 
 ## Races and chases
 
@@ -2207,11 +2421,11 @@ Tommy (Handle 52, Scrapping, Strength 47) holds a baseball bat.
 Rex (an NPC, Handle 45) has a pocketknife.
 Initiative put Tommy first and Rex second, so Rex declares first.
 
-1. **Rex declares:** he stays put and will stab Tommy, with a 10 Defense line against Tommy.
+1. **Movement:** both stay put.
+2. **Rex declares:** he will stab Tommy, with a 10 Defense line against Tommy.
    His Handle pool is 45, so his attack number is 35.
-2. **Tommy declares:** he stays put and will swing at Rex, with a 20 Defense line against Rex.
+3. **Tommy declares:** he will swing at Rex, with a 20 Defense line against Rex.
    His pool is 52 + 10 (Scrapping) = 62, so his attack number is 42.
-3. **Movement resolves:** nobody moves.
 4. **Tommy attacks first.**
    He rolls `26`, under 42: a hit with Quality 2.
 5. Rex rolls Defense with his 10 line: `07` succeeds.
@@ -2244,14 +2458,44 @@ Mirelda declared a 30 Defense line against Rex and has a free hand.
 
 ### Example: shooting at someone moving evasively
 
-Mirelda (Speed 58) declares Evasive Movement, which uses her action, so she has no attack and no Defense this round; Rex (Handle 45, no Firearms) declares a shot at her with a .38 revolver.
+Mirelda (Speed 58) chooses Evasive Movement, which uses her action, so she has no attack and no Defense this round and does not declare; Rex (Handle 45, no Firearms) stays put.
 
 1. **Movement resolves:** Mirelda rolls Speed, `47`, a success: ranged attacks at her this round take -20.
-2. **Rex's turn:** the GM calls Medium range and, since the revolver has no range numbers yet, sets the modifier at +0. His attack number is 45 + 0 - 20 = 25.
-3. He rolls `18`, under 25: a hit with Quality 1. Defense does not work against guns, so it stands.
-4. **Hit location:** firearm, d100 `30`: the torso. Rex keeps it there. A gun makes no Strength Roll.
-5. **Impact** = 1 + 1 (revolver) = 2. **Wound:** Gunshot, torso, Impact 2, Serious, +1 Trauma. The wound gives Physical Checks at Disadvantage until 1 Long Rest.
+2. **Rex declares** a shot at her with a .38 revolver.
+3. **Rex's turn:** the GM calls Medium range and, since the revolver has no range numbers yet, sets the modifier at +0. His attack number is 45 + 0 - 20 = 25.
+4. He rolls `18`, under 25: a hit with Quality 1. Defense does not work against guns, so it stands.
+5. **Hit location:** firearm, d100 `30`: the torso. Rex keeps it there. A gun makes no Strength Roll.
+6. **Impact** = 1 + 1 (revolver) = 2. **Wound:** Gunshot, torso, Impact 2, Serious, +1 Trauma. The wound gives Physical Checks at Disadvantage until 1 Long Rest.
 Roll d2: on 2 it also gives a bleeding timer unless the landing Body Save succeeds; on failure roll d4 for when the extra +1 Trauma is due.
+
+### Example: a Tackle through a helmet, then Tighten
+
+Roy tackles Wayne, who wears a helmet with Blunt 2 and a vest with Blunt 4.
+Roy has both hands free.
+
+1. **Grappling roll:** Roy's Handle roll leaves Quality 5 after Wayne's Defense. Roy's Strength counts 3 and Wayne's counts 0, so the raw Impact is 5 + 3 - 0 = 8.
+2. **Armor:** 8 is 7 or more, so the head counts: 8 - 2 (helmet) = 6. The vest's 4 never counts.
+3. **Slam:** 6 reads S6, Bruised ribs: Serious, +1 Trauma, and Strength and Speed Checks at Disadvantage and no Evasive Movement until after 1 Long Rest. Wayne is Taken down.
+4. **Ground hold:** the same 6 is Roy's starting Ground Hold Level: G4, Chokehold. The choke starts in round 1 and Roy rolls d4, a 2, so it is due at the end of round 3.
+5. **Next round, Roy Tightens:** a plain grappling roll with Impact 2 adds 2, so the Ground Hold Level is 8: G5, Total lockdown. Armor does not count against a Tighten, and there is no second Slam or wound.
+
+### Example: a Human Shield
+
+Roy holds Wayne in a Headlock at Clinch Hold Level 3.
+Dale, who is not in the hold, punches at Roy.
+Wayne declared a 20 Defense line against Dale.
+
+1. From Clinch Hold Level 3 an outsider attacking the Holder rolls at Disadvantage. Dale rolls `95` and `97` and keeps the worse: a miss.
+2. An ordinary strike that misses the Holder hits Held instead, once, at Quality 0, so the punch lands on Wayne.
+3. Wayne rolls his 20 line against Dale. If it succeeds, it takes the Quality below 0 and the punch is stopped. If it fails, as on `99`, the punch goes on to hit location at Quality 0.
+
+### Example: choosing again in a Bear hug
+
+Wayne declared a knife slash at Roy.
+Roy is faster, and on his turn he clinches Wayne into a Bear hug, C3, which pins both of Wayne's arms.
+
+1. When Wayne's turn comes, his slash is no longer legal: the knife is in a pinned hand.
+2. Wayne chooses again from where he is now. With both arms pinned, Break Free is his only choice, so he Breaks Free.
 
 ### Example: Minimum Strength
 
