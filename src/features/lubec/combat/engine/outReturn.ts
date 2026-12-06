@@ -1,4 +1,4 @@
-import { closeAttack, toLocation } from './attackFlow'
+import { closeAttack, hitQuality, toLocation } from './attackFlow'
 import { attackRepair, combatantOf, combatSheetOf } from './attackParty'
 import type { CombatLog } from './combatFeedback'
 import type { CombatEntropy } from './commandEntropy'
@@ -22,7 +22,7 @@ const withRequests = (state: CombatState, entropy: CombatEntropy): Requested =>
 
 /** A target who goes Out rolls no Defense, so the hit lands; at the catch it simply drops, still a dodge. */
 function defenderGone(state: CombatState, attack: CombatAttack, entropy: CombatEntropy): CombatState {
-  if (attack.step === 'defense') return toLocation(state, { ...attack, defense: null }, attack.roll!.quality!, entropy)
+  if (attack.step === 'defense') return toLocation(state, { ...attack, defense: null }, hitQuality(attack), entropy)
   return attack.step === 'catch' ? closeAttack(state, attack, 'dropped') : state
 }
 

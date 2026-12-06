@@ -55,15 +55,20 @@ export function act(records: CombatRecords, { type, actor = null, by = gm, dice 
 
 export const stateOf = (records: CombatRecords): CombatState => records.fight!.state
 
-/** Start, roll initiative (Dale 30, Roy 20, Wayne 10: Dale, Roy, Wayne fastest first) and settle round 1's Movement. */
-export function settledFight(sheets: CombatSheet[]): CombatRecords {
+/**
+ * Start, roll initiative (Dale 30, Roy 20, Wayne 10: Dale, Roy, Wayne fastest first) and settle round 1's Movement.
+ * Any `others`, more of the player's characters, roll 5 and act last.
+ */
+export function settledFight(sheets: CombatSheet[], others: readonly string[] = []): CombatRecords {
   const start: CombatCommand = { envelope: envelope(null, null, 'start'), seed: 's', payload: { type: 'start', combatants: sheets.map(({ kind, sheetId }) => ({ kind, sheetId })), floor: [] } }
   let records: CombatRecords = { activeFightId: 'fight', fight: planCombatCommand(start, { activeFightId: null, fight: null, sheets, items: new Map() }, gm).fight, sheets, items: new Map() }
   records = act(records, { type: 'begin' }).records
   records = act(records, { type: 'npcInitiative', dice: [20, 30] }).records
   records = act(records, { type: 'initiative', actor: HERO, by: player, dice: [10] }).records
+  for (const key of others) records = act(records, { type: 'initiative', actor: key, by: player, dice: [5] }).records
   const stay = { choice: 'stay', pickup: null }
   records = act(records, { type: 'move', actor: HERO, by: player, ...stay }).records
+  for (const key of others) records = act(records, { type: 'move', actor: key, by: player, ...stay }).records
   records = act(records, { type: 'npcMovement', choices: { [ROY]: stay, [DALE]: stay } }).records
   return act(records, { type: 'settleMovement' }).records
 }

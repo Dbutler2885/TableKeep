@@ -9,7 +9,7 @@ import { isRoundAttack } from './roundAttacks'
 import type { CombatAim, CombatAttack, CombatCommand, Combatant, CombatFight, CombatFrozenAim, CombatHandler, CombatPlan, CombatSheet, CombatState } from './types'
 import { combatMayKick, requirePostureAllows } from './posture'
 import { requireAimItem } from './maneuvers'
-import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal } from './pairs'
+import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal, outsiderLineRefusal } from './pairs'
 import { combatantKey } from './inputs'
 import type { CombatInputRound } from './inputModifiers'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
@@ -91,8 +91,15 @@ export function requireHoldAllows(state: CombatState, attacker: Combatant, aim: 
 
 export function requireAimPeople(state: CombatState, attacker: Combatant, aim: CombatAim) {
   requireOpponent(state, attacker, aim.targetKey)
-  if (aim.defense) requireOpponent(state, attacker, aim.defense.against)
+  if (aim.defense) requireDefenseLine(state, attacker, aim.defense.against)
   requireAimItem(state, aim)
+}
+
+/** A Defense line names an opponent the declarer may defend against: never an outsider while holding (R5.1). */
+export function requireDefenseLine(state: CombatState, declarer: Combatant, against: string) {
+  requireOpponent(state, declarer, against)
+  const barred = outsiderLineRefusal(state, declarer.key, against)
+  if (barred) throw new Error(barred)
 }
 
 /** The aim a command asks for. A round's Defense line was declared and stands, so only its target is checked now. */

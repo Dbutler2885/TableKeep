@@ -141,3 +141,27 @@ describe('a player\'s Clinch, gripped through the transaction', () => {
     expect((await readFight(as('gm'))).state.pairs).toEqual(state.pairs)
   })
 })
+
+describe('the GM\'s Release / Adjust Hold, through the transaction (R1.3, A15)', () => {
+  it('corrects only the current hold, once, and a captured correction of the hold it replaced cannot touch the replacement', async () => {
+    await toGrip()
+    expect(await act('player', 'grip-hero', HERO, { type: 'grip', row: 'C4', drop: ['knife'] })).toMatchObject({ ok: true })
+    const held = (await readFight(as('gm'))).state.pairs![0]
+    expect(await act('player', 'fix-player', null, { type: 'adjustHold', pairId: held.id, level: 2, row: 'C1' })).toMatchObject({ ok: false })
+    // Two corrections made from the same view of the hold: the first replaces it, so the second is stale.
+    const first = await command(as('gm'), 'fix-1', null, { type: 'adjustHold', pairId: held.id, level: 2, row: 'C1' })
+    const captured = await command(as('gm'), 'fix-2', null, { type: 'adjustHold', pairId: held.id, release: true })
+    const done = await commit(as('gm'), first, 'gm')
+    expect(done).toMatchObject({ ok: true })
+    const replacement = (await readFight(as('player'))).state.pairs!
+    expect(replacement).toEqual([expect.objectContaining({ holderKey: HERO, heldKey: ROY, level: 2, row: 'C1', pinned: [] })])
+    expect(replacement[0].id).not.toBe(held.id)
+    expect(await commit(as('gm'), captured, 'gm')).toEqual({ ok: false, reason: 'That hold has changed. Look at it again.' })
+    // The correction replayed returns its first outcome and applies nothing more.
+    expect(await commit(as('gm'), first, 'gm')).toEqual(done)
+    expect((await readFight(as('gm'))).state.pairs).toEqual(replacement)
+    // Released by the GM against the replacement's own id: the hold is gone for everyone.
+    expect(await act('gm', 'fix-3', null, { type: 'adjustHold', pairId: replacement[0].id, release: true })).toMatchObject({ ok: true })
+    expect((await readFight(as('player'))).state.pairs).toEqual([])
+  })
+})

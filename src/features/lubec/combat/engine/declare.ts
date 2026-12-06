@@ -1,9 +1,9 @@
 import { combatSkipsStages } from './inputs'
 import { lubecEffectiveHandle } from '../../../ruleSets/lubec/derivations'
-import { freeze, readCombatAim, readingFor, requireAimPeople, requireHoldAllows } from './attackAim'
-import { fullDefenseRefusal } from './pairs'
+import { freeze, readCombatAim, readingFor, requireAimPeople, requireDefenseLine, requireHoldAllows } from './attackAim'
+import { fullDefenseRefusal, pairOf } from './pairs'
 import { clampHandle } from './attackMath'
-import { attackRepair, combatantOf, combatSheetOf, requireOpponent } from './attackParty'
+import { attackRepair, combatantOf, combatSheetOf } from './attackParty'
 import type { CombatLog } from './combatFeedback'
 import type { CombatEntropy } from './commandEntropy'
 import { requireGm, requireLiveContext } from './context'
@@ -66,6 +66,19 @@ export function requireDue(state: CombatState, declarer: Combatant, record: Comb
   const due = state.woundOutbox.some((wound) => combatantKey(wound.target) === declarer.key && wound.effectiveRound <= state.round)
   if (due) throw new Error('Waiting for wounds to reach the sheet')
   requireDelivered(state, record)
+  requireHoldsCurrent(state, [declarer.key])
+}
+
+/**
+ * A hold reads its fighters' hands and condition, so a wound due to anyone in the hold these fighters are in reaches
+ * the sheet, and may end the hold, before anyone acts on it (R5.2).
+ */
+export function requireHoldsCurrent(state: CombatState, keys: readonly string[]) {
+  const members = new Set(keys.flatMap((key) => {
+    const pair = pairOf(state, key)
+    return pair ? [pair.holderKey, pair.heldKey] : []
+  }))
+  if (state.woundOutbox.some((wound) => members.has(combatantKey(wound.target)) && wound.effectiveRound <= state.round)) throw new Error('Waiting for wounds to reach the sheet')
 }
 
 function canonicalSheet(state: CombatState, declarer: Combatant, records: Parameters<CombatHandler>[1]): CombatSheet {
@@ -89,7 +102,7 @@ function fullPool(fight: CombatFight, record: CombatSheet, raw: unknown, fightId
 function fullDefense(fight: CombatFight, declarer: Combatant, record: CombatSheet, command: CombatCommand): CombatDeclaration {
   const against = command.payload.against
   if (!isText(against)) throw new Error('Full Defense names the one person you guard against.')
-  requireOpponent(fight.state, declarer, against)
+  requireDefenseLine(fight.state, declarer, against)
   const held = fullDefenseRefusal(fight.state, declarer)
   if (held) throw new Error(held)
   const total = fullPool(fight, record, command.payload.aim, command.envelope.fightId)

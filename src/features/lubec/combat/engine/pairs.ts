@@ -134,13 +134,43 @@ export function clinchHandsRefusal(name: string, free: number): string | null {
   return free === 0 ? `${name} has no free hand to grab with. Drop something first: dropping is free.` : null
 }
 
-/** The fixed modes a hold sets on an attack roll's Handle (R2.3, R4.2). */
-export function holdAttackSources(state: CombatState, attackerKey: string, choice: LubecAttackChoice, free: number): LubecModeSource[] {
-  if (choice.maneuver === 'clinch' && free === 1) return [{ id: 'one-hand-grab', name: 'Grabbing with one free hand', mode: 'disadvantage' }]
-  if (choice.maneuver) return []
-  const pair = pairOf(state, attackerKey)
+/** The target's pair when the attacker strikes into it from outside: not the target's own partner (R5.1). */
+export function outsidePair(state: CombatState, attackerKey: string, targetKey: string): CombatPair | null {
+  const pair = pairOf(state, targetKey)
+  return pair && partnerIn(pair, targetKey) !== attackerKey ? pair : null
+}
+
+/** Clinch Hold Level 3 and up puts Held between an outsider and the Holder: every row from Arm tied up on (R5.1). */
+export const shieldsHolder = (pair: CombatPair): boolean => pair.kind === 'clinch' && pair.level >= 3
+
+/** The modes striking into a hold sets: Advantage at Held, Disadvantage at a Holder behind a Human Shield (R5.1). */
+function outsiderSources(state: CombatState, attackerKey: string, targetKey: string): LubecModeSource[] {
+  const pair = outsidePair(state, attackerKey, targetKey)
   if (!pair) return []
-  return [{ id: 'in-a-hold', name: roleIn(pair, attackerKey) === 'holder' ? 'Attacking while holding' : 'Attacking while held', mode: 'disadvantage' }]
+  if (roleIn(pair, targetKey) === 'held') return [{ id: 'into-a-hold', name: `${nameIn(state, targetKey)} is held`, mode: 'advantage' }]
+  if (shieldsHolder(pair)) return [{ id: 'human-shield', name: `Human Shield: ${nameIn(state, pair.heldKey)} is in the way`, mode: 'disadvantage' }]
+  return []
+}
+
+/** The fixed modes a hold sets on an attack roll's Handle: the attacker's own hold, then the target's (R2.3, R4.2, R5.1). */
+export function holdAttackSources(state: CombatState, attackerKey: string, targetKey: string, choice: LubecAttackChoice, free: number): LubecModeSource[] {
+  const outside = outsiderSources(state, attackerKey, targetKey)
+  if (choice.maneuver === 'clinch' && free === 1) return [{ id: 'one-hand-grab', name: 'Grabbing with one free hand', mode: 'disadvantage' }, ...outside]
+  if (choice.maneuver) return outside
+  const pair = pairOf(state, attackerKey)
+  if (!pair) return outside
+  return [{ id: 'in-a-hold', name: roleIn(pair, attackerKey) === 'holder' ? 'Attacking while holding' : 'Attacking while held', mode: 'disadvantage' }, ...outside]
+}
+
+/**
+ * Why this fighter has no Defense line against this attacker, or null when they may have one: a Clinch Holder, and
+ * either Ground role, keeps Defense for their partner alone (R5.1). Read when a line is declared and when it is used.
+ */
+export function outsiderLineRefusal(state: CombatState, defenderKey: string, attackerKey: string): string | null {
+  const pair = pairOf(state, defenderKey)
+  if (!pair || partnerIn(pair, defenderKey) === attackerKey) return null
+  if (pair.kind === 'clinch' && roleIn(pair, defenderKey) === 'held') return null
+  return `${nameIn(state, defenderKey)} is holding ${nameIn(state, pair.heldKey)}: no Defense against anyone else.`
 }
 
 /** The fixed modes a hold sets on a maneuver's Strength roll: Break Free from a Crushing lock is at Disadvantage (C4). */

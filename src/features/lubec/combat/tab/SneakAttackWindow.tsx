@@ -123,7 +123,7 @@ type SplitProps = { model: AttackWindowModel; draft: AttackDraft; setDraft: (dra
 function SplitLine({ model, draft, setDraft, state, declared }: Omit<SplitProps, 'busy' | 'onRoll'>) {
   const { segments, reading } = model.split!
   if (declared) return <LockedDefenseLine against={draft.defense ? combatantName(state, draft.defense.against) : null} />
-  return <AttackDefenseLine draft={draft} segments={segments} opponents={model.opponents} total={reading.total} onDraft={setDraft} />
+  return <AttackDefenseLine draft={draft} segments={segments} opponents={model.opponents} against={model.lineAgainst} total={reading.total} onDraft={setDraft} />
 }
 
 /** The bar with Roll over the attack, and the one named Defense line under it. */
@@ -131,7 +131,7 @@ function WindowSplit(props: SplitProps) {
   const { model, draft, setDraft, busy, onRoll, declared } = props
   if (!model.split) return null
   const { segments, reading, target } = model.split
-  const moveDefense = declared ? undefined : (amount: number) => setDraft(withDefense(draft, amount, reading.total, draft.targetKey!))
+  const moveDefense = declared ? undefined : (amount: number) => setDraft(withDefense(draft, amount, reading.total, model.lineAgainst))
   // Release takes no roll: the holder's Action lets go (R4.6).
   const releasing = reading.choice?.maneuver === 'release'
   const roll = <SegmentRoll at={segmentMiddle(segments.attackFrom, segments.attackWidth)} label={releasing ? 'Let go' : 'Roll'} call={!releasing} disabled={!model.ready || busy} onRoll={onRoll} />
@@ -180,7 +180,7 @@ function WindowBody(body: BodyProps) {
   const gone = attackGone(body.state, body.attack, body.sheet, body.fightId)
   return (
     <>
-      <AttackTrail attacker={body.attacker} target={model.target ? lubecCombatantFace(model.target).name : null} notices={attackNotices({ state: body.state, attacker: body.attacker, attack: body.attack, gone, gm: body.gm, reach: model.reach, refusal, aimRefusal: model.refusal })} />
+      <AttackTrail attacker={body.attacker} target={model.target ? lubecCombatantFace(model.target).name : null} notices={attackNotices({ state: body.state, attacker: body.attacker, attack: body.attack, gone, gm: body.gm, reach: model.reach, refusal, aimRefusal: model.refusal, targetKey: draft.targetKey })} />
       <WindowChoices body={body} draft={draft} setDraft={setDraft} model={model} />
       <ChooseAgain body={body} gone={gone} refuse={refuse} />
       <WindowRange body={body} model={model} refuse={refuse} />

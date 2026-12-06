@@ -32,13 +32,13 @@ export function AttackAsk({ target, reading, range, evasion = 0, segments }: Ask
   )
 }
 
-type DefenseProps = { draft: AttackDraft; segments: AttackSegments; opponents: readonly Combatant[]; total: number; onDraft: (draft: AttackDraft) => void }
+type DefenseProps = { draft: AttackDraft; segments: AttackSegments; opponents: readonly Combatant[]; against: string | null; total: number; onDraft: (draft: AttackDraft) => void }
 
 /** "Add a Defense line" while the attack has more than 20 to give; there is never a second line. */
-function AddDefenseLine({ draft, segments, total, onDraft }: DefenseProps) {
-  if (segments.attackWidth <= 20) return null
-  // A split exists only for a complete aim, so the line first guards against its target.
-  return <p className="note defense-add"><button type="button" className="linkish" onClick={() => onDraft(withDefense(draft, 20, total, draft.targetKey!))}>Add a Defense line</button></p>
+function AddDefenseLine({ draft, segments, against, total, onDraft }: DefenseProps) {
+  if (segments.attackWidth <= 20 || against === null) return null
+  // The line first guards against the target, when it may name them.
+  return <p className="note defense-add"><button type="button" className="linkish" onClick={() => onDraft(withDefense(draft, 20, total, against))}>Add a Defense line</button></p>
 }
 
 type SelectProps = { against: string; opponents: readonly Combatant[]; onAgainst: (key: string) => void }

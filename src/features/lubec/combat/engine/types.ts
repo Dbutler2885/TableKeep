@@ -243,6 +243,11 @@ export type CombatAttack = {
   evasion?: CombatEvasion | null
   /** A maneuver's Strength contest and result, once its Handle roll got through Defense. */
   maneuver?: CombatManeuver | null
+  /**
+   * Human Shield (R5.1): an outsider's kept miss at a Holder became one hit at Quality 0 on the Held fighter, who is
+   * the attack's target from then on. The roll stays the miss it was.
+   */
+  shield?: { holderKey: string } | null
   /** A declared split that no longer fits its pool, held until its owner chooses a new Defense. */
   splitRepair?: { combatantKey: string; pool: number; was: number; against: string; attackSpent: boolean } | null
 }

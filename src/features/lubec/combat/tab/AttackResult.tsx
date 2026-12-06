@@ -20,12 +20,20 @@ function RollQuality({ roll, at }: { roll: CombatAttackRoll; at: number }) {
   return roll.quality === null ? null : <QualityCall at={at} quality={roll.quality} />
 }
 
+/** Human Shield (R5.1): the miss at the Holder became one hit at Quality 0 on the fighter they hold. */
+function ShieldNote({ state, attack }: { state: CombatState; attack: Rolled }) {
+  if (!attack.shield) return null
+  const held = combatantName(state, attack.aim!.targetKey)
+  return <p className="verdict ok">Human Shield: {held} is in the way. The miss at {combatantName(state, attack.shield.holderKey)} hits {held} at Quality 0.</p>
+}
+
 /** The result sequence's first step: the locked split, the roll on it, and what it means; for an NPC's maneuver, only what it did. */
 function AttackRollBody({ state, attack }: { state: CombatState; attack: Rolled }) {
   if (isHidden(attack.roll)) return (
     <>
       <p className="say"><b>{combatantName(state, attack.attackerKey)}</b> rolled Handle. The GM rolled it.</p>
       <p className={`verdict ${attack.roll.hit ? 'ok' : 'bad'}`}>{attackVerdict(attack.roll)}</p>
+      <ShieldNote state={state} attack={attack} />
     </>
   )
   const segments = attackSegments(attack.frozen.total, aimDefense(attack.aim!), attack.range, attack.evasion?.penalty ?? 0)
@@ -36,6 +44,7 @@ function AttackRollBody({ state, attack }: { state: CombatState; attack: Rolled 
       {attack.evasion ? <p className="say">{evasionWords(attack.evasion)}</p> : null}
       <RollModeNote roll={attack.roll} kept={attack.roll.roll} />
       <p className={`verdict ${attack.roll.hit ? 'ok' : 'bad'}`}>{attackVerdict(attack.roll)}</p>
+      <ShieldNote state={state} attack={attack} />
     </>
   )
 }
@@ -87,7 +96,9 @@ function ResultEnd({ state, attack, controls }: { state: CombatState; attack: Ro
 function matchupContext(state: CombatState, attack: Rolled): string {
   const { choice } = attack.frozen
   if (choice.maneuver === 'disarm') return `${choice.name} · ${disarmItemName(state, attack)}`
-  return choice.maneuver ? choice.name : pairWords(choice.name, attack.frozen.weaponName)
+  if (choice.maneuver) return choice.name
+  const words = pairWords(choice.name, attack.frozen.weaponName)
+  return attack.shield ? `${words} · aimed at ${combatantName(state, attack.shield.holderKey)}` : words
 }
 
 const rolled = (attack: CombatAttack): attack is Rolled => attack.frozen != null && attack.roll != null

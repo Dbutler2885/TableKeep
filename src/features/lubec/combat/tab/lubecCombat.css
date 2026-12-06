@@ -542,3 +542,12 @@
 /* Each side of the contest is half the card: its GM's call always takes its own row over the Roll button, as on a phone. */
 .shell-root[data-theme="lubec"] .lubec-combat .contest .roll-controls:has(.called-pick) { height: 4.6rem; }
 .shell-root[data-theme="lubec"] .lubec-combat .contest .called-pick, .shell-root[data-theme="lubec"] .lubec-combat .contest .called-pick.left, .shell-root[data-theme="lubec"] .lubec-combat .contest .called-pick.right { top: 0; bottom: auto; left: 0; right: auto; }
+.shell-root[data-theme="lubec"] .lubec-combat .gm-holds { display: grid; gap: .75rem; }
+.shell-root[data-theme="lubec"] .lubec-combat .gm-holds > .label { margin-bottom: 0; }
+.shell-root[data-theme="lubec"] .lubec-combat .hold-fix { margin-top: 0; padding-top: .7rem; border-top: 2px solid rgba(23, 40, 43, .2); }
+.shell-root[data-theme="lubec"] .lubec-combat .hold-fix:first-of-type { padding-top: 0; border-top: 0; }
+.shell-root[data-theme="lubec"] .lubec-combat .hold-now { margin: 0 0 .5rem; font: 700 .85rem/1.35 var(--lubec-type); }
+.shell-root[data-theme="lubec"] .lubec-combat .hold-level { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+.shell-root[data-theme="lubec"] .lubec-combat .hold-level .label { margin: 0; }
+.shell-root[data-theme="lubec"] .lubec-combat .hold-level input { width: 4.5rem; padding: .3rem .45rem; font: 800 .95rem/1.2 var(--lubec-type); color: var(--lubec-ink); background: #fffdf4; border: 2px solid var(--lubec-ink); }
+.shell-root[data-theme="lubec"] .lubec-combat .hold-fix-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; }

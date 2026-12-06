@@ -61,10 +61,12 @@ export function withWeapon(draft: AttackDraft, sheet: LubecCharacterSheet, weapo
 }
 
 /** A Defense line moved to `amount` (in tens); 0 removes the line, and it never takes the whole pool. */
-export function withDefense(draft: AttackDraft, amount: number, total: number, against: string): AttackDraft {
+export function withDefense(draft: AttackDraft, amount: number, total: number, against: string | null): AttackDraft {
   const top = Math.floor((total - 1) / 10) * 10
   const tens = Math.max(0, Math.min(top, Math.round(amount / 10) * 10))
-  return { ...draft, defense: tens > 0 ? { against: draft.defense?.against ?? against, amount: tens } : null }
+  // With nobody a line may name, there is no line to move.
+  const named = draft.defense?.against ?? against
+  return { ...draft, defense: tens > 0 && named ? { against: named, amount: tens } : null }
 }
 
 export type AttackSegments = { defense: number; attackFrom: number; attackWidth: number; edge: number; attackNumber: number }

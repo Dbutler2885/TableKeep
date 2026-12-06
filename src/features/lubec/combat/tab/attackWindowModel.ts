@@ -17,7 +17,7 @@ import { attackSegments, completeAim, sameAim, type AttackDraft, type AttackSegm
 import { combatFightCombatant, type CombatRosterRecords } from './combatFightCombatants'
 import { lubecHandLimits, type LubecHandLimits } from '../../../ruleSets/lubec/handLimits'
 import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
-import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal } from '../engine/pairs'
+import { clinchHandsRefusal, combatFighterHands, freeHands, holdRefusal, outsiderLineRefusal } from '../engine/pairs'
 
 export type AttackReading = { handle: number; skill: CombatAttackSkill | null; total: number; ranged: boolean; choice?: LubecAttackChoice }
 
@@ -66,7 +66,10 @@ export type AttackWindowModel = {
   evasion: number
   split: AttackSplit | null
   ready: boolean
+  /** Whom a Defense line may name: every opponent, but only Held for a Holder (R5.1). */
   opponents: Combatant[]
+  /** Whom a new Defense line names first: the target when it may, else the first who may be named, else nobody. */
+  lineAgainst: string | null
   targets: LubecCombatant[]
   target: LubecCombatant | null
   /** The chosen target is on the ground, which lets anyone kick. */
@@ -172,7 +175,9 @@ export function attackWindowModel({ state, fightId, attack, attacker, roster, sh
   const refuseAttack = bothRefusers(postureRefuser(state, attacker, sheet, target, context), holdRefuser(state, attacker, sheet, target, hands))
   const refusal = reading?.choice ? refuseAttack(reading.choice, aim?.weaponItemId)?.words ?? null : null
   const split = refusal ? null : windowSplit(reading, target, draft, range, evasion)
-  return { aim, held, reading, range, evasion, opponents, targets, target, targetDown, refuseAttack, refusal, ready: ready && refusal === null, split, reach: reachReminder(state, attacker.key, draft.targetKey, reading), hands }
+  const defendable = opponents.filter((entry) => outsiderLineRefusal(state, attacker.key, entry.key) === null)
+  const lineAgainst = defendable.some((entry) => entry.key === draft.targetKey) ? draft.targetKey : defendable[0]?.key ?? null
+  return { aim, held, reading, range, evasion, opponents: defendable, lineAgainst, targets, target, targetDown, refuseAttack, refusal, ready: ready && refusal === null, split, reach: reachReminder(state, attacker.key, draft.targetKey, reading), hands }
 }
 
 /** The attacker's own last hit knocked this target out of striking reach, and this aim is a melee one: a reminder, never a block. */

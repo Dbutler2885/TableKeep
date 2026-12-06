@@ -42,6 +42,9 @@ export function toLocation(state: CombatState, attack: CombatAttack, net: number
   return { ...state, attack: { ...attack, step: 'location', net, landing }, pendingActions: stepRequest(attack.attackerKey, 'location') }
 }
 
+/** The Quality a hit carries into Defense: a Human Shield hit is Quality 0, whatever the missed roll was (R5.1). */
+export const hitQuality = (attack: CombatAttack): number => (attack.shield ? 0 : attack.roll!.quality!)
+
 /** The sequence ends: the object still in flight lands on the Floor, and nothing waits any more. */
 export const closeAttack = (state: CombatState, attack: CombatAttack, outcome: CombatAttackOutcome): CombatState =>
   settleCombatAttack({ ...state, attack: { ...attack, step: 'done', outcome }, pendingActions: [] })

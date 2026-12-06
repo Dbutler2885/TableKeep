@@ -14,8 +14,8 @@ import type { AttackCommands, DeclarePick } from './attackCommands'
 import { attackSum, initialDraft, labelPlace, segmentMiddle, withDefense, withHeldItem, withWeapon, type AttackDraft } from './attackDraft'
 import { DisarmItemPicker } from './DisarmItemPicker'
 import { attackWindowModel, postureTargets, withOpenAttack, type AttackReading, type AttackWindowModel } from './attackWindowModel'
-import { holdNotice } from './attackNotices'
-import { fullDefenseRefusal, pairOf, partnerIn } from '../engine/pairs'
+import { holdNotice, outsiderNotice } from './attackNotices'
+import { fullDefenseRefusal, pairOf } from '../engine/pairs'
 import { AttackDefenseLine, DefenseLineSelect } from './AttackWindowParts'
 import { combatFightCombatant, type CombatRosterRecords } from './combatFightCombatants'
 import { CombatStepper, CombatWindow, NoticeSlot, type SlotNotice } from './CombatParts'
@@ -50,7 +50,7 @@ function aimedNotice(state: CombatState, declarer: Combatant): SlotNotice | null
   }
 }
 
-type NoticeInputs = { state: CombatState; declarer: Combatant; refusal: string | null; down: boolean; reach: string | null; aimRefusal: string | null }
+type NoticeInputs = { state: CombatState; declarer: Combatant; refusal: string | null; down: boolean; reach: string | null; aimRefusal: string | null; targetKey: string | null }
 
 const GROUNDED = 'Nobody they can attack from the ground: declare Full Defense against one person.'
 
@@ -63,13 +63,14 @@ function positionNotice(declarer: Combatant, down: boolean): SlotNotice | null {
 const REJECTED = 'The GM rejected your declaration. Choose again.'
 
 /** Everything the Declare window has to say, most pressing first, for its one notice line. */
-function declareNotices({ state, declarer, refusal, down, reach, aimRefusal }: NoticeInputs): SlotNotice[] {
+function declareNotices({ state, declarer, refusal, down, reach, aimRefusal, targetKey }: NoticeInputs): SlotNotice[] {
   const notices: (SlotNotice | null)[] = [
     refusal ? { key: 'refusal', tone: 'hot', role: 'alert', body: refusal, words: refusal } : null,
     declarer.declarationRejected ? { key: 'rejected', tone: 'hot', role: 'status', body: REJECTED, words: REJECTED } : null,
     positionNotice(declarer, down),
     aimRefusal ? { key: 'aim-refused', tone: 'cool', role: 'status', body: aimRefusal, words: aimRefusal } : null,
     pairOf(state, declarer.key) ? holdNotice(state, declarer) : null,
+    outsiderNotice(state, declarer, targetKey),
     aimedNotice(state, declarer),
     reach ? { key: 'reach', tone: 'cool', role: 'status', body: reach, words: reach } : null,
   ]
@@ -167,8 +168,8 @@ function Split({ body, draft, setDraft, model, run, onFull }: PartProps) {
   return (
     <>
       <DeclareAsk words={`Split your Handle against ${lubecCombatantFace(target).name}.`} reading={reading} check={<FullCheck full={false} onFull={onFull} refused={refused} />} />
-      <AttackBar segments={segments} onDefense={(amount) => setDraft(withDefense(draft, amount, reading.total, draft.targetKey!))} controls={declare} />
-      <AttackDefenseLine draft={draft} segments={segments} opponents={model.opponents} total={reading.total} onDraft={setDraft} />
+      <AttackBar segments={segments} onDefense={(amount) => setDraft(withDefense(draft, amount, reading.total, model.lineAgainst))} controls={declare} />
+      <AttackDefenseLine draft={draft} segments={segments} opponents={model.opponents} against={model.lineAgainst} total={reading.total} onDraft={setDraft} />
     </>
   )
 }
@@ -176,19 +177,19 @@ function Split({ body, draft, setDraft, model, run, onFull }: PartProps) {
 /** The person a draft already names: its Defense line's, else its target. The window always starts with a target. */
 const draftNames = (draft: AttackDraft): string => draft.defense?.against ?? draft.targetKey!
 
-/** Full Defense names one person: the one picked for it, else whoever the draft names. */
-const guardedKey = (picked: string | null, draft: AttackDraft): string => picked ?? draftNames(draft)
+/** Full Defense names one person: the one picked for it, else whoever the draft names when a line may name them, else the first who may be. */
+function guardedKey(picked: string | null, draft: AttackDraft, defendable: readonly Combatant[]): string {
+  if (picked) return picked
+  const named = draftNames(draft)
+  return defendable.some((entry) => entry.key === named) ? named : defendable[0]?.key ?? named
+}
 
 /** The opponents the declarer can attack from their posture, so the window starts on one of them; else every opponent, for Full Defense. */
 function attackableKeys({ state, declarer, sheet, roster }: BodyProps, context: { fightId: string; round: number }): string[] {
   const fighters = combatOpponents(state, declarer).map((entry) => combatFightCombatant(entry, roster)).filter((entry): entry is LubecCombatant => entry !== null)
   const attackable = postureTargets(state, fighters, sheet, context).map(lubecCombatantKey)
   // With nobody to attack, Full Defense still guards against someone: start on the first opponent.
-  const keys = attackable.length ? attackable : combatOpponents(state, declarer).map((entry) => entry.key)
-  // In a hold, the window starts on the partner, whom every hold maneuver names.
-  const pair = pairOf(state, declarer.key)
-  const partner = pair ? partnerIn(pair, declarer.key) : null
-  return partner && keys.includes(partner) ? [partner, ...keys.filter((key) => key !== partner)] : keys
+  return attackable.length ? attackable : combatOpponents(state, declarer).map((entry) => entry.key)
 }
 
 function DeclareBody(body: BodyProps) {
@@ -203,12 +204,12 @@ function DeclareBody(body: BodyProps) {
   const full = down || fullChosen
   const [against, setAgainst] = useState<string | null>(null)
   const parts = { body, draft, setDraft, model, run, onFull: setFull }
-  const guarded = guardedKey(against, draft)
+  const guarded = guardedKey(against, draft, model.opponents)
   return (
     <>
       <div className="declare-top">
         <div className="declaration-actor"><small>Declaring now</small><strong>{declarer.name}</strong></div>
-        <NoticeSlot notices={declareNotices({ state, declarer, refusal: run.refusal, down, reach: full ? null : model.reach, aimRefusal: full ? null : model.refusal })} />
+        <NoticeSlot notices={declareNotices({ state, declarer, refusal: run.refusal, down, reach: full ? null : model.reach, aimRefusal: full ? null : model.refusal, targetKey: full ? null : draft.targetKey })} />
       </div>
       <DeclareChoices body={body} draft={draft} setDraft={setDraft} model={model} full={full} />
       {full ? <FullDefense {...parts} against={guarded} onAgainst={setAgainst} /> : <Split {...parts} />}

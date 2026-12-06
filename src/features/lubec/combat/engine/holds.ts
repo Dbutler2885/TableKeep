@@ -5,11 +5,11 @@ import { assertLubecItemOwnership } from '../../../ruleSets/lubec/gear/itemIdent
 import { closeAttack, stepRequest } from './attackFlow'
 import { attackAt, attackRepair, combatantOf, combatSheetOf } from './attackParty'
 import type { CombatLog } from './combatFeedback'
-import { requireLiveContext } from './context'
+import { requireGm, requireLiveContext } from './context'
 import { CLINCH_ROWS, HANDS, holdRow, holdWords, levelFor, rowsAt, tierOf, type CombatHoldRow } from './holdRows'
 import { combatHands, type CombatInputRound } from './inputModifiers'
 import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
-import { droppableHands, freeHands, pairOf } from './pairs'
+import { combatPairs, droppableHands, freeHands, pairOf } from './pairs'
 import type { CombatAttack, CombatFight, CombatGripMode, CombatHand, CombatHandler, CombatManeuver, CombatPair, CombatPlan, CombatState } from './types'
 
 // What a hold maneuver does once its rolls are in (R4.2, R4.5-R4.7). A new
@@ -222,4 +222,62 @@ const grip: CombatHandler = (command, records, authority) => {
   return chosen.drop.length ? { ...plan, sheets: [{ selection: { kind: holder.kind, sheetId: holder.sheetId }, gear: dropped.gear }] } : plan
 }
 
-export const combatHoldHandlers: Readonly<Record<string, CombatHandler>> = { grip }
+/** The hold maneuvers whose rolls read the hold their attacker is in. */
+const ON_A_HOLD = new Set(['tighten', 'breakFree', 'release'])
+
+/** Why the GM cannot correct this hold now: the open attack's next roll or grip still reads it. */
+function busyWith(state: CombatState, pair: CombatPair): string | null {
+  const attack = state.attack
+  if (!attack || attack.closed || attack.step === 'aim') return null
+  const members = [pair.holderKey, pair.heldKey]
+  const grip = attack.maneuver?.grip
+  const reads = (grip && grip.mode !== 'new' && members.includes(grip.holderKey)) || (ON_A_HOLD.has(attack.frozen?.choice.maneuver ?? '') && members.includes(attack.attackerKey))
+  return reads ? `Finish ${nameOf(state, attack.attackerKey)}'s ${attack.frozen!.choice.name} first, then correct the hold.` : null
+}
+
+/** The replacement's id: the hold's own, with this correction's command id, so a correction of the one before it is stale. */
+const replacementId = (pair: CombatPair, commandId: string) => `${pair.id.split('~')[0]}~${commandId}`
+
+/** The corrected hold: the level and row the GM sets, the holder's hands and Held's pinned arms as that row has them. */
+function corrected(state: CombatState, pair: CombatPair, records: Parameters<CombatHandler>[1], command: Parameters<CombatHandler>[0]): CombatPair {
+  const { level, row: rowId, pin } = command.payload
+  if (!Number.isSafeInteger(level) || (level as number) < 1 || (level as number) > 99) throw new Error('A Hold Level is a whole number from 1 to 99.')
+  const row = rowsAt(pair.kind, level as number).find((entry) => entry.id === rowId)
+  if (!row) throw new Error(`Choose a hold that Hold Level ${level} reads.`)
+  const holder = combatantOf(state, pair.holderKey)
+  const record = combatSheetOf(records, holder)
+  if (!record) throw new Error(`${holder.name}'s sheet is not loaded.`)
+  const free = freeHands(record.sheet.gear, combatHands(record.sheet, { fightId: command.envelope.fightId, round: state.round }))
+  const hands = holdingHands(row, pair, free, [])
+  if (hands.length < row.holderHands) throw new Error(`${holder.name} has no free ${row.holderHands === 2 ? 'hands' : 'hand'} for ${row.label}.`)
+  // A C2a keeps its pinned arm unless the GM names the other one.
+  const pinned: CombatHand[] = row.pins === 1 && (pin === 'left' || pin === 'right') ? [pin] : pinnedArms(row, pair, pin)
+  return { ...pair, id: replacementId(pair, command.envelope.id), level: level as number, row: row.id, holderHands: hands, pinned }
+}
+
+const sameHold = (a: CombatPair, b: CombatPair) =>
+  a.level === b.level && a.row === b.row && sameItems(a.holderHands, b.holderHands) && sameItems(a.pinned, b.pinned)
+
+/**
+ * The GM's Release / Adjust Hold (R1.3): changes only the current hold, named by its id, and its dependent state.
+ * Settled dice, wounds and gear stay as they are; the restrictions the new hold sets are read from it from now on.
+ */
+const adjustHold: CombatHandler = (command, records, authority) => {
+  requireGm(authority)
+  const fight = requireLiveContext(command, records, authority)
+  const pair = combatPairs(fight.state).find((entry) => entry.id === command.payload.pairId)
+  if (!pair) throw new Error('That hold has changed. Look at it again.')
+  const busy = busyWith(fight.state, pair)
+  if (busy) throw new Error(busy)
+  const holder = nameOf(fight.state, pair.holderKey)
+  const held = nameOf(fight.state, pair.heldKey)
+  if (command.payload.release === true) {
+    return { fight: { ...fight, state: withoutPair(fight.state, pair) }, items: [], logs: [{ event: `The GM released ${holder}'s hold on ${held}.`, actor: null }] }
+  }
+  const next = corrected(fight.state, pair, records, command)
+  if (sameHold(pair, next)) throw new Error('That is the hold already.')
+  const state = withPair(withoutPair(fight.state, pair), next)
+  return { fight: { ...fight, state }, items: [], logs: [{ event: `The GM corrected ${holder}'s hold on ${held}: ${holdWords(pair)} → ${holdWords(next)}.`, actor: null }] }
+}
+
+export const combatHoldHandlers: Readonly<Record<string, CombatHandler>> = { grip, adjustHold }

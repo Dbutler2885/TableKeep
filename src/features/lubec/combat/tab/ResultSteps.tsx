@@ -4,7 +4,7 @@ import { locName } from '../../../ruleSets/lubec/gear/gearRules'
 import type { LubecWoundKind } from '../../../ruleSets/lubec/gear/gearRecord'
 import type { LubecArmorZone } from '../../fight/lubecNpcFightSummary'
 import type { LubecCombatant } from '../../fight/lubecFightRequest'
-import { armorAtPart } from '../engine/attackFlow'
+import { armorAtPart, hitQuality } from '../engine/attackFlow'
 import { lubecPartDistances } from '../engine/hitLocation'
 import type { CombatAttack, CombatState } from '../engine/types'
 import { SegmentRoll } from './AttackBar'
@@ -123,7 +123,7 @@ function DefenseRolled({ state, attack }: Pick<StepProps, 'state' | 'attack'>) {
     <>
       <DefenseRoll state={state} attack={attack} />
       <p className={`verdict ${defense.success ? 'ok' : 'bad'}`}>{defenseVerdict(defense)}</p>
-      <div className="chips"><dl className="chip"><dt>Attack Quality</dt><dd>{attack.roll!.quality}</dd></dl><span className="op">−</span><dl className="chip armor"><dt>Defense</dt><dd>{defense.removes}</dd></dl><span className="op">=</span><dl className="chip on"><dt>Left</dt><dd>{net}</dd></dl></div>
+      <div className="chips"><dl className="chip"><dt>Attack Quality</dt><dd>{hitQuality(attack)}</dd></dl><span className="op">−</span><dl className="chip armor"><dt>Defense</dt><dd>{defense.removes}</dd></dl><span className="op">=</span><dl className="chip on"><dt>Left</dt><dd>{net}</dd></dl></div>
       <StopWords attack={attack} />
     </>
   )

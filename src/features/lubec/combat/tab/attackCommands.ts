@@ -6,6 +6,7 @@ import { createCombatCommand } from '../commandJournal'
 import type { CombatCalled } from '../engine/combatModes'
 import type { CombatAim, CombatCommand, CombatMovementChoice, CombatPickupClaim } from '../engine/types'
 import type { CombatSend } from '../useLubecCombatSend'
+import type { AdjustHold } from './HoldCorrection'
 
 /** Null when the table accepted the act; otherwise its reason. */
 export type AttackAct = Promise<string | null>
@@ -44,6 +45,8 @@ export type AttackCommands = {
   continueResults: () => AttackAct
   /** The owner (the GM for an NPC) chooses a new Defense for a split that no longer fits its pool. */
   repairSplit: (actorKey: string, defense: number) => AttackAct
+  /** The GM releases or corrects one hold, named by its id. */
+  adjustHold: AdjustHold
 }
 
 /** A Movement choice as sent: Pick up names the exact Floor record and quantity it claims. */
@@ -92,5 +95,6 @@ export function attackCommands(scope: CampaignScope, live: LubecLiveFight, send:
     returnIn: (combatantKey) => act(null, { type: 'return', combatantKey }),
     continueResults: () => act(null, { type: 'continue' }),
     repairSplit: (actorKey, defense) => act(actorKey, { type: 'repairSplit', defense }),
+    adjustHold: (pairId, change) => act(null, { type: 'adjustHold', pairId, ...change }),
   }
 }

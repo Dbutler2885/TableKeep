@@ -9,8 +9,10 @@ const movedWords = (moved: number): string => (moved ? `, moved ${moved}` : '')
 
 const absorbedWords = (impact: CombatImpact): string => (armorAbsorbed(impact) > 0 ? ` Armor absorbed ${armorAbsorbed(impact)} damage.` : '')
 
-const attackText = (attack: CombatAttack): string =>
-  (isHidden(attack.roll) ? `Rolled by the GM · ${attackVerdict(attack.roll!)}` : `${rollText(attack.roll!.roll)} / ${attack.roll!.attackNumber} · ${attackVerdict(attack.roll!)}`)
+const attackText = (attack: CombatAttack): string => {
+  const text = isHidden(attack.roll) ? `Rolled by the GM · ${attackVerdict(attack.roll!)}` : `${rollText(attack.roll!.roll)} / ${attack.roll!.attackNumber} · ${attackVerdict(attack.roll!)}`
+  return attack.shield ? `${text} Human Shield: a hit at Quality 0.` : text
+}
 
 function defenseText(attack: CombatAttack): string {
   const defense = attack.defense

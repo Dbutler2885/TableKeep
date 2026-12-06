@@ -6,15 +6,15 @@ import type { LubecGear } from '../../../ruleSets/lubec/gear/gearRecord'
 import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
 import { readCombatAim, repairPlan, requireHoldAllows } from './attackAim'
 import { releaseState } from './holds'
-import { combatFighterHands, freeHands, holdAttackSources } from './pairs'
+import { combatFighterHands, freeHands, holdAttackSources, outsidePair, outsiderLineRefusal, shieldsHolder } from './pairs'
 import { combatAttackResult, type CombatAttackResult } from './attackMath'
-import { attackAt, attackRepair, combatantOf, combatSheetOf, requireOpponent } from './attackParty'
+import { attackAt, attackRepair, combatantOf, combatOpponent, combatSheetOf, requireOpponent } from './attackParty'
 import type { CombatLog, CombatRollBreakdown } from './combatFeedback'
 import { rollDiceOf } from './rollBreakdown'
 import type { LubecTargetPart } from '../../../ruleSets/lubec/valueParts'
 import type { CombatEntropy } from './commandEntropy'
 import { requireLiveContext } from './context'
-import { requireDue } from './declare'
+import { requireDue, requireHoldsCurrent } from './declare'
 import { closeAttack, stepRequest, toLocation } from './attackFlow'
 import { declaredLine, isRoundAttack } from './roundAttacks'
 import { declaredPostureRefusal, weaponInHand } from './chooseAgain'
@@ -121,8 +121,21 @@ const spentOnce = (state: CombatState, key: string) =>
  */
 const defends = (state: CombatState, attack: CombatAttack): boolean => !isRoundAttack(state, attack) || declaredLine(state, attack) !== null
 
-/** Defense never answers a firearm. */
-const skipsDefense = (state: CombatState, attack: CombatAttack): boolean => attack.frozen!.choice.firearm === true || state.combatants.some((entry) => entry.key === attack.aim!.targetKey && combatSkipsStages(entry)) || !defends(state, attack)
+/** Defense never answers a firearm, and a Holder has none against anyone outside the hold (R5.1). */
+const skipsDefense = (state: CombatState, attack: CombatAttack): boolean =>
+  attack.frozen!.choice.firearm === true || state.combatants.some((entry) => entry.key === attack.aim!.targetKey && combatSkipsStages(entry)) ||
+  outsiderLineRefusal(state, attack.aim!.targetKey, attack.attackerKey) !== null || !defends(state, attack)
+
+/**
+ * Human Shield (R5.1): an outsider's kept miss with an ordinary strike at a Holder at Clinch 3 or more lands on Held
+ * instead, when Held is someone this attacker may hit at all. A PC's miss never lands on another PC.
+ */
+function shieldedKey(state: CombatState, attack: CombatAttack): string | null {
+  if (attack.frozen!.choice.maneuver) return null
+  const pair = outsidePair(state, attack.attackerKey, attack.aim!.targetKey)
+  if (!pair || pair.holderKey !== attack.aim!.targetKey || !shieldsHolder(pair)) return null
+  return combatOpponent(combatantOf(state, attack.attackerKey), combatantOf(state, pair.heldKey)) ? pair.heldKey : null
+}
 
 /**
  * What follows the roll: a miss completes the attack and its object lands on the Floor; a hit asks the
@@ -131,7 +144,14 @@ const skipsDefense = (state: CombatState, attack: CombatAttack): boolean => atta
 function rolledState(state: CombatState, attack: CombatAttack, result: CombatAttackResult, detached: LubecDetachedItem[], entropy: CombatEntropy): CombatState {
   const spent = { ...state, combatants: spentOnce(state, attack.attackerKey), ...reachSpent(state, attack) }
   const rolled = { ...attack, roll: result, detached, repair: null }
-  if (!result.hit) return closeAttack(spent, rolled, 'miss')
+  if (!result.hit) {
+    const heldKey = shieldedKey(state, attack)
+    if (!heldKey) return closeAttack(spent, rolled, 'miss')
+    // One hit at Quality 0 on Held, who defends with their own line against this attacker; no new roll.
+    const shielded = { ...rolled, aim: { ...attack.aim!, targetKey: heldKey }, shield: { holderKey: attack.aim!.targetKey } }
+    if (skipsDefense(state, shielded)) return toLocation(spent, shielded, 0, entropy)
+    return { ...spent, attack: { ...shielded, step: 'defense' }, pendingActions: stepRequest(heldKey, 'defense') }
+  }
   if (skipsDefense(state, attack)) return toLocation(spent, rolled, result.quality!, entropy)
   return { ...spent, attack: { ...rolled, step: 'defense' }, pendingActions: stepRequest(attack.aim!.targetKey, 'defense') }
 }
@@ -152,6 +172,8 @@ function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
   const attacker = combatantOf(state, attack.attackerKey)
   const target = requireOpponent(state, attacker, attack.aim!.targetKey)
   requireStillLegal(state, record, attack, { fightId: command.envelope.fightId, round: state.round })
+  // Striking into a hold reads it: a wound still on its way to either fighter in it lands first.
+  requireHoldsCurrent(state, [target.key])
   if (frozen.choice.maneuver === 'release') return releasePlan(fight, attack)
   const spent = spend(record.sheet.gear, attack.aim!.weaponItemId, frozen.choice, command.envelope.id)
   // A ranged attack at an evader takes the evasion penalty off the attack number, beside the GM's range.
@@ -162,13 +184,15 @@ function rollPlan(fight: CombatFight, attack: CombatAttack, record: CombatSheet,
   const task = combatTaskPenalty(record, actions, context, 'Handle')
   const attackNumber = adjustedAttackNumber(attack, evasion) + task
   const free = freeHands(record.sheet.gear, combatFighterHands(state, attacker.key, record.sheet, context)).length
-  const mode = combatRollMode(record, { kind: 'attack', stat: 'Handle', actions }, context, [...calledSources(command.payload), ...holdAttackSources(state, attacker.key, frozen.choice, free)])
+  const mode = combatRollMode(record, { kind: 'attack', stat: 'Handle', actions }, context, [...calledSources(command.payload), ...holdAttackSources(state, attacker.key, target.key, frozen.choice, free)])
   const rolled = rollWithMode(entropy, 'attack', mode.mode, (die) => combatAttackResult(die, attackNumber), betterAttack)
   const result: CombatAttackResult = { ...rolled.kept, ...modeRecord(mode, rolled.dice) }
   const log = rollLog(state, attacker, target, frozen, { result, evasion, breakdown: { name: 'Attack number', target: attackNumber, parts: [...frozenParts(frozen), ...rollParts(attack, evasion, task)] } })
+  const next = rolledState(state, { ...attack, evasion }, result, spent.detached, entropy)
+  const shield: CombatLog[] = next.attack?.shield ? [{ event: `Human Shield: ${attacker.name}'s miss at ${target.name} lands on ${combatantOf(state, next.attack.aim!.targetKey).name} at Quality 0.`, actor: attacker.key }] : []
   return {
-    fight: { ...fight, state: rolledState(state, { ...attack, evasion }, result, spent.detached, entropy) }, items: [],
-    logs: [isPrivateSide(state, attack, attacker.key) ? privateRollLog(log) : log],
+    fight: { ...fight, state: next }, items: [],
+    logs: [isPrivateSide(state, attack, attacker.key) ? privateRollLog(log) : log, ...shield],
     sheets: spent.gear ? [{ selection: { kind: attacker.kind, sheetId: attacker.sheetId }, gear: spent.gear }] : [],
   }
 }
