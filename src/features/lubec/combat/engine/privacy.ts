@@ -1,3 +1,4 @@
+import { poolIsPrivate } from './splitRepair'
 import type { CombatAttack, Combatant, CombatDeclaration, CombatFrozenAim, CombatManeuver, CombatSecrets, CombatState } from './types'
 
 // The shared fight state is read by every member of the group, so it cannot
@@ -19,6 +20,7 @@ const DEFENSE_KEYS = ['amount', 'value', 'roll', 'dice', 'mode', 'because'] as c
 const SPLIT_KEYS = ['amount'] as const
 const CONTEST_KEYS = ['roll', 'strength', 'dice', 'mode', 'because'] as const
 const DECLARATION_KEYS = ['total'] as const
+const REPAIR_KEYS = ['pool', 'was'] as const
 
 type Pass = {
   entries: Record<string, unknown>
@@ -57,7 +59,15 @@ const kindOf = (state: CombatState, key: string | undefined): Combatant['kind'] 
 
 const isNpc = (state: CombatState, key: string | undefined) => kindOf(state, key) === 'npc'
 
-function concealAttack(state: CombatState, attack: CombatAttack | null | undefined, pass: Pass): CombatAttack | null | undefined {
+/** A split repair names an NPC's pool when that NPC declared a maneuver; the table sees only that it fell. */
+function concealRepair(state: CombatState, attack: CombatAttack, pass: Pass): CombatAttack {
+  const repair = attack.splitRepair
+  const owner = repair ? state.combatants.find((entry) => entry.key === repair.combatantKey) : undefined
+  return owner && poolIsPrivate(owner) ? { ...attack, splitRepair: conceal(repair, REPAIR_KEYS, pass) } : attack
+}
+
+function concealAttack(state: CombatState, full: CombatAttack | null | undefined, pass: Pass): CombatAttack | null | undefined {
+  const attack = full && concealRepair(state, full, pass)
   if (!attack?.frozen?.choice.maneuver) return attack
   const npcAttacker = isNpc(state, attack.attackerKey)
   const npcTarget = isNpc(state, attack.aim?.targetKey)
@@ -88,7 +98,7 @@ function revealAttack(attack: CombatAttack | null | undefined, secrets: CombatSe
   return {
     ...attack,
     frozen: reveal(attack.frozen, secrets), roll: reveal(attack.roll, secrets), defense: reveal(attack.defense, secrets), defenseSplit: reveal(attack.defenseSplit, secrets),
-    ...(maneuver ? { maneuver } : {}),
+    ...(maneuver ? { maneuver } : {}), ...withOptional('splitRepair', reveal(attack.splitRepair, secrets)),
   }
 }
 

@@ -10,6 +10,8 @@ import { LUBEC_STOCK } from '../../../ruleSets/lubec/gear/stock'
 import { lubecWeaponAttacks } from '../../../ruleSets/lubec/gear/weaponAttacks'
 import type { LubecItem } from '../../../ruleSets/lubec/gear/gearRecord'
 import { act, bat, DALE, declaredRound, gm, heldIds, HERO, knife, maneuver, player, ROY, settledFight, sheetOf, sock, stateOf, withHold } from './grappleFixtures'
+import { concealCombatState, revealCombatState } from './privacy'
+import { checkSplit } from './splitRepair'
 import type { CombatRecords } from './types'
 
 const hero = (items = [sock, knife]) => sheetOf('hero', 'Wayne', 'character', items)
@@ -310,5 +312,51 @@ describe('weapons in a hold (R2.2, A05)', () => {
     expect(uses(customGun)).toEqual([['shoot', 'The Derringer can be used in a hold only once the GM records it as short.']])
     expect(uses({ ...customGun, reach: 'short' })).toEqual([['shoot', null]])
     expect(uses({ ...stockItem('knife'), canThrow: true }).find(([id]) => id === 'throw')).toEqual(['throw', 'Nothing is thrown from a hold.'])
+  })
+})
+
+describe('a holder\'s private pool falling (R6.2)', () => {
+  /** Roy's sheet with a hand-made Handle effect, as a slashed wrist would leave it. */
+  const weakened = (records: CombatRecords, amount: number): CombatRecords => ({
+    ...records,
+    sheets: records.sheets.map((sheet) => (sheet.sheetId === 'roy'
+      ? { ...sheet, sheet: { ...sheet.sheet, effects: [{ id: 'cut', name: 'Wrist slashed', cause: 'by hand', steps: [{ modifiers: [{ target: 'Handle', amount }], labels: [] }] }] } }
+      : sheet)),
+  })
+  const slash = { aim: { targetKey: ROY, weaponItemId: 'knife', attackId: 'slash', defense: null } }
+
+  it('tells the table only that Roy\'s pool fell, and the GM how far and what is left to attack with', () => {
+    // Tighten: Handle 50 + Athletics 10 = 60, all on the attack; a -30 leaves 30. Roy acts first.
+    const tighten = maneuver(HERO, 'tighten')
+    const records = weakened(declaredRound(holding('C2b', 4), slash, { aim: tighten }), -30)
+    const { plan } = act(records, { type: 'roll', actor: ROY, aim: tighten, dice: [99, 99] })
+    expect(plan.logs[0]).toEqual({ event: "Roy's Handle pool fell: the split is now no Defense.", actor: ROY, detail: { event: "Roy's Handle pool fell from 60 to 30: the split is now no Defense, ATK 30." } })
+  })
+
+  it('keeps the old and new pool out of the shared state while the GM chooses Roy\'s new Defense', () => {
+    const tighten = maneuver(HERO, 'tighten', { against: HERO, amount: 20 })
+    const records = weakened(declaredRound(holding('C2b', 4), slash, { aim: tighten }), -30)
+    const { plan } = act(records, { type: 'roll', actor: ROY, aim: tighten })
+    expect(plan.logs[0]).toEqual({ event: "Roy's Handle pool fell. They choose a new Defense before the next roll.", actor: ROY, detail: { event: "Roy's Handle pool fell from 60 to 30. They choose a new Defense before the next roll." } })
+    let minted = 0
+    const { shared, secrets } = concealCombatState(plan.fight.state, null, () => `secret-${minted++}`)
+    expect(shared.attack!.splitRepair).toEqual({ combatantKey: ROY, against: HERO, attackSpent: false, secret: expect.any(String) })
+    expect(revealCombatState(shared, secrets).attack!.splitRepair).toMatchObject({ pool: 30, was: 60 })
+  })
+
+  it('names a player\'s own pool to the table as before', () => {
+    // Wayne slashes from the hold with his knife: Handle 50, no skill; -30 leaves 20.
+    const records = declaredRound(holding('C2b', 4), slash, { aim: maneuver(HERO, 'tighten') })
+    const hurt = { ...records, sheets: records.sheets.map((sheet) => (sheet.sheetId === 'hero' ? { ...sheet, sheet: { ...sheet.sheet, effects: [{ id: 'cut', name: 'Cramp', cause: 'by hand', steps: [{ modifiers: [{ target: 'Handle', amount: -30 }], labels: [] }] }] } } : sheet)) }
+    expect(checkSplit(hurt.fight!, HERO, hurt, 'fight')).toMatchObject({ kind: 'repaired', log: { event: "Wayne's Handle pool fell from 50 to 20: the split is now no Defense, ATK 20.", actor: HERO } })
+    expect(checkSplit(hurt.fight!, HERO, hurt, 'fight')).not.toHaveProperty('log.detail')
+  })
+})
+
+describe('Release, which rolls nothing (R4.6)', () => {
+  it('declares with no attack number in either log', () => {
+    const wayne = act(act(holding('C2b', 4), { type: 'declare', actor: HERO, by: player, aim: maneuver(ROY, 'breakFree') }).records, { type: 'answerDeclaration', combatantKey: HERO, approve: true }).records
+    const { plan } = act(wayne, { type: 'declare', actor: ROY, aim: maneuver(HERO, 'release') })
+    expect(plan.logs).toEqual([{ event: 'Roy declared: Release Wayne, no Defense.', actor: ROY }])
   })
 })

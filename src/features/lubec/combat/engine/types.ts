@@ -278,7 +278,7 @@ export type CombatAttack = {
    */
   shield?: { holderKey: string } | null
   /** A declared split that no longer fits its pool, held until its owner chooses a new Defense. */
-  splitRepair?: { combatantKey: string; pool: number; was: number; against: string; attackSpent: boolean } | null
+  splitRepair?: { combatantKey: string; pool: number; was: number; against: string; attackSpent: boolean; secret?: string } | null
 }
 export type CombatState = {
   /** The roll log entries the command that wrote this state rolled; a viewer shows the state once their cards have revealed them. */

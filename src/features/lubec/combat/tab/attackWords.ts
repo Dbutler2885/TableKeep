@@ -51,8 +51,11 @@ export function maneuverWords(state: CombatState, frozen: CombatFrozenAim, aim: 
   return maneuver === 'disarm' ? `${frozen.choice.name} ${target}'s ${heldName(state, aim)}` : `${maneuverVerb(maneuver, frozen.choice.name)} ${target}`
 }
 
-/** "ATK 36", or nothing for an NPC's maneuver, whose number the GM keeps (R6.2). */
-export const atkWords = (frozen: CombatFrozenAim): string | null => (frozen.attack === undefined ? null : `ATK ${frozen.attack}`)
+/** Whether this use is a Release, which lets go on the holder's turn and rolls nothing (R4.6). */
+export const isRelease = (choice: { maneuver?: string } | null | undefined): boolean => choice?.maneuver === 'release'
+
+/** "ATK 36"; nothing for an NPC's maneuver, whose number the GM keeps (R6.2), or for a Release, which has none. */
+export const atkWords = (frozen: CombatFrozenAim): string | null => (frozen.attack === undefined || isRelease(frozen.choice) ? null : `ATK ${frozen.attack}`)
 
 export function attackLine(state: CombatState, attack: CombatAttack): string {
   const { aim, frozen } = attack

@@ -138,6 +138,8 @@ function declaredLog(state: CombatState, declarer: Combatant, declaration: Comba
   if (declaration.full) return { event: `${declarer.name} declared Full Defense, no attack: ${defense}.`, actor: declarer.key }
   const { aim, frozen } = declaration
   const use = usedOn(frozen!.choice, nameOf(state, aim!.targetKey))
+  // Release rolls nothing (R4.6), so it has no attack number to name.
+  if (frozen!.choice.maneuver === 'release') return { event: `${declarer.name} declared: ${use}, ${defense}.`, actor: declarer.key }
   const event = `${declarer.name} declared: ${use}, ATK ${frozen!.attack}, ${defense}.`
   // An NPC's maneuver numbers are the GM's (R6.2): the table hears what was declared, the GM's log keeps the attack number.
   if (declarer.kind !== 'npc' || !frozen!.choice.maneuver) return { event, actor: declarer.key }

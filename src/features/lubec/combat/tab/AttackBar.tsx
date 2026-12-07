@@ -75,10 +75,16 @@ type BarProps = {
   /** Moves the Defense line; absent once the split is locked. */
   onDefense?: (amount: number) => void
   controls: ReactNode
+  /** A Release: the attack part is no number to roll under, only the Action it spends (R4.6). */
+  release?: boolean
 }
 
+/** What the attack part says: its number and any roll, or, for a Release, that nothing is rolled. */
+const attackLabel = (segments: AttackSegments, roll: CombatAttackRoll | null | undefined, release: boolean) =>
+  (release ? { tag: 'RELEASE', value: 'No roll' } : { tag: 'ATK', value: <AttackValue segments={segments} roll={roll} /> })
+
 /** The attack window's bar: one Handle pool, Defense then the attack, and the Roll button over the attack. */
-export function AttackBar({ segments, roll, onDefense, controls }: BarProps) {
+export function AttackBar({ segments, roll, onDefense, controls, release = false }: BarProps) {
   const { defense, attackFrom, attackWidth, edge } = segments
   return (
     <>
@@ -92,7 +98,7 @@ export function AttackBar({ segments, roll, onDefense, controls }: BarProps) {
       </div>
       <div className="allocation-labels">
         {defense > 0 ? <BarLabel kind="defense" from={0} width={defense} tag="DEF 1" value={defense} /> : null}
-        <BarLabel kind="attack" from={attackFrom} width={attackWidth} tag="ATK" value={<AttackValue segments={segments} roll={roll} />} />
+        <BarLabel kind="attack" from={attackFrom} width={attackWidth} {...attackLabel(segments, roll, release)} />
       </div>
     </>
   )

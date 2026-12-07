@@ -1,6 +1,6 @@
 import { settledEmpty } from '../engine/declare'
 import type { Combatant, CombatDeclaration, CombatFrozenAim, CombatState } from '../engine/types'
-import { atkWords, combatantName, controlsAttacker, heldItemName, maneuverWords, type CombatViewer } from './attackWords'
+import { atkWords, combatantName, isRelease, controlsAttacker, heldItemName, maneuverWords, type CombatViewer } from './attackWords'
 
 type MiniPart = { kind: string; width: number }
 
@@ -89,7 +89,11 @@ export function attackBadge(state: CombatState, targetKey: string, mine: string)
   return attackVerb(declaration.frozen!)
 }
 
-const attackVerb = (frozen: CombatFrozenAim): string => (frozen.choice.ranged && !frozen.choice.firearm ? 'Throws at you' : 'Attacks you')
+function attackVerb(frozen: CombatFrozenAim): string {
+  // A Release is no attack: the holder only lets go on their turn (R4.6).
+  if (isRelease(frozen.choice)) return 'Lets go of you'
+  return frozen.choice.ranged && !frozen.choice.firearm ? 'Throws at you' : 'Attacks you'
+}
 
 /** "→ Roy Carver · ATK 36 · DEF 20", a declaration as one line of the rail; the whole sentence is the line's title. */
 /** The rail's short words for a declaration with no attack and no Defense. */

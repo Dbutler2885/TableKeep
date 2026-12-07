@@ -21,6 +21,7 @@ import { combatHoldHandlers } from './holds'
 import { combatStartHoldHandlers } from './startHolds'
 import { combatChokeSaveHandlers } from './chokeSaves'
 import { settlePairs } from './pairs'
+import { stoppedDeclarationLogs } from './stages'
 import type { CombatWound } from '../woundTypes'
 import type { Combatant, CombatCommand, CombatHandler, CombatPlan, CombatRecords, CombatState, StartPayload } from './types'
 
@@ -130,8 +131,15 @@ function withPairsSettled(plan: CombatPlan): CombatPlan {
   return { ...plan, fight: { ...plan.fight, state: settled.state }, logs: [...plan.logs, ...settled.logs] }
 }
 
+/** Says, in the log, whose standing declaration a loss stopped during this command (before the round can move on). */
+function withStoppedSaid(before: CombatState | null | undefined, plan: CombatPlan): CombatPlan {
+  const said = stoppedDeclarationLogs(before, plan.fight.state)
+  return said.length ? { ...plan, logs: [...plan.logs, ...said] } : plan
+}
+
 export function planCombatCommand(command: CombatCommand, records: CombatRecords, authority: Parameters<CombatHandler>[2], handlers = combatLifecycleHandlers, entropy = combatEntropy(command)): CombatPlan {
   const handler = handlers[command.payload.type]
   if (!handler) throw new Error('Unknown combat command.')
-  return withRoundFlow(withPairsSettled(withHeldPublished(handler(command, records, authority, entropy))), entropy)
+  const planned = withPairsSettled(withHeldPublished(handler(command, records, authority, entropy)))
+  return withRoundFlow(withStoppedSaid(records.fight?.state, planned), entropy)
 }

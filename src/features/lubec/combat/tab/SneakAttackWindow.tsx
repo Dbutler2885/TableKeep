@@ -143,8 +143,8 @@ function WindowSplit(props: SplitProps) {
   const roll = <SegmentRoll at={segmentMiddle(segments.attackFrom, segments.attackWidth)} label={releasing ? 'Let go' : 'Roll'} call={!releasing} disabled={!model.ready || busy} onRoll={onRoll} />
   return (
     <>
-      <AttackAsk target={target} reading={reading} range={model.range} evasion={model.evasion} segments={segments} />
-      <AttackBar segments={segments} onDefense={moveDefense} controls={roll} />
+      <AttackAsk target={target} reading={reading} range={model.range} evasion={model.evasion} segments={segments} release={releasing} />
+      <AttackBar segments={segments} onDefense={moveDefense} controls={roll} release={releasing} />
       <SplitLine {...props} />
     </>
   )

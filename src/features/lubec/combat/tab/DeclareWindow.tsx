@@ -22,6 +22,7 @@ import { combatFightCombatant, type CombatRosterRecords } from './combatFightCom
 import { CombatStepper, CombatWindow, NoticeSlot, type SlotNotice } from './CombatParts'
 import { useCombatRun, type CombatRun } from './useCombatRun'
 import { aimedText, attackBadge, declaredAt } from './declarationsModel'
+import { isRelease } from './attackWords'
 import { declaredAtAttacker, orderedOpponentKeys, orderedTargets } from './targetOrder'
 
 type WindowProps = {
@@ -161,6 +162,10 @@ function FullDefense({ body, model, run, onFull, against, onAgainst }: FullProps
   )
 }
 
+/** What the split asks: a Release spends the Action on letting go and rolls nothing (R4.6). */
+const splitWords = (reading: AttackReading, target: string): string =>
+  (isRelease(reading.choice) ? `Let go of ${target} on your turn: no roll.` : `Split your Handle against ${target}.`)
+
 /** The split: Declare sits over the attack where Roll will, and the one Defense line moves in tens. */
 function Split({ body, draft, setDraft, model, run, onFull }: PartProps) {
   const refused = fullDefenseRefusal(body.state, body.declarer)
@@ -169,8 +174,8 @@ function Split({ body, draft, setDraft, model, run, onFull }: PartProps) {
   const declare = <SegmentRoll at={segmentMiddle(segments.attackFrom, segments.attackWidth)} label="Declare" disabled={run.busy} onRoll={() => run.run(() => body.commands.declare(body.declarer.key, { full: false, aim: model.aim! }))} />
   return (
     <>
-      <DeclareAsk words={`Split your Handle against ${lubecCombatantFace(target).name}.`} reading={reading} check={<FullCheck full={false} onFull={onFull} refused={refused} />} />
-      <AttackBar segments={segments} onDefense={(amount) => setDraft(withDefense(draft, amount, reading.total, model.lineAgainst))} controls={declare} />
+      <DeclareAsk words={splitWords(reading, lubecCombatantFace(target).name)} reading={reading} check={<FullCheck full={false} onFull={onFull} refused={refused} />} />
+      <AttackBar segments={segments} onDefense={(amount) => setDraft(withDefense(draft, amount, reading.total, model.lineAgainst))} controls={declare} release={isRelease(reading.choice)} />
       <AttackDefenseLine draft={draft} segments={segments} opponents={model.opponents} against={model.lineAgainst} total={reading.total} onDraft={setDraft} />
     </>
   )

@@ -571,7 +571,8 @@ it('keeps the GM\'s Stand for a down NPC while the GM chooses for an away player
   )
   const view = render(tree(fightAfter(...rolled)))
   const options = (screen.getByRole('combobox', { name: 'Roy Carver movement' }) as HTMLSelectElement).options
-  expect([...options].map((option) => option.text)).toEqual(['Stay down', 'Stand', 'Pick up', 'Leave the fight'])
+  expect([...options].map((option) => option.text)).toEqual(['Stay down', 'Stand', expect.stringMatching(/^Pick up: /), 'Leave the fight'])
+  expect(options[2].text).toBe('Pick up: Dodgeball')
   fireEvent.change(screen.getByRole('combobox', { name: 'Roy Carver movement' }), { target: { value: 'stand' } })
   fireEvent.click(button('Away: choose for Wayne Gardner'))
   fireEvent.click(radio(/^Move or stay/))
