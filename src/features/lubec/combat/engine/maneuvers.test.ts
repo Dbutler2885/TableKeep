@@ -12,6 +12,7 @@ import { combatEntropy } from './commandEntropy'
 import { planCombatCommand } from './lifecycle'
 import { rollContest } from './maneuvers'
 import { concealCombatState, revealCombatState, secretsChanged } from './privacy'
+import { checkSplit } from './splitRepair'
 import type { CombatAuthority, CombatCommand, CombatPlan, CombatRecords, CombatSheet, CombatState } from './types'
 
 const gm: CombatAuthority = { userId: 'gm', isGm: true }
@@ -193,6 +194,37 @@ describe('Disarm', () => {
     expect(state(turn).attack).toMatchObject({ attackerKey: HERO, step: 'aim' })
     expect(() => act(turn, { type: 'roll', actor: HERO, by: player, aim: state(turn).attack!.aim, dice: [10] })).toThrow('Choose again.')
     expect(act(turn, { type: 'pass', actor: HERO, by: player }).plan.fight.state.lastAttack).toMatchObject({ attackerKey: HERO, outcome: 'passed' })
+  })
+
+  /** Roy (faster) disarms Wayne's declared knife; Wayne's turn opens on its aim step with the knife on the Floor. */
+  function disarmedTurn(): CombatRecords {
+    let records = declared(settled(), { aim: { targetKey: ROY, weaponItemId: 'knife', attackId: 'slash', defense: null } }, { aim: disarm(HERO, 'knife') })
+    records = act(records, { type: 'roll', actor: ROY, aim: disarm(HERO, 'knife'), dice: [41] }).records
+    records = act(records, { type: 'strength', actor: ROY, dice: [40] }).records
+    records = act(records, { type: 'resist', actor: HERO, by: player, dice: [99] }).records
+    return act(records, { type: 'continue' }).records
+  }
+  const punch = { targetKey: ROY, weaponItemId: 'fisticuffs', attackId: 'punch', defense: null }
+
+  it('lets the disarmed fighter roll the use they chose again, keeping the declared split', () => {
+    const turn = disarmedTurn()
+    expect(state(turn).attack).toMatchObject({ attackerKey: HERO, step: 'aim' })
+    // A split cannot be read from the knife on the Floor: nothing to repair until Wayne chooses again, and no refusal.
+    expect(checkSplit(turn.fight!, HERO, turn, 'fight')).toEqual({ kind: 'fits' })
+    const chosen = act(turn, { type: 'aim', actor: HERO, by: player, aim: punch }).records
+    expect(state(chosen).attack).toMatchObject({ aim: { weaponItemId: 'fisticuffs', attackId: 'punch' }, frozen: { weaponName: 'Punch' } })
+    const { plan } = act(chosen, { type: 'roll', actor: HERO, by: player, aim: punch, dice: [99] })
+    expect(plan.fight.state.attack).toMatchObject({ attackerKey: HERO, outcome: 'miss', frozen: { weaponName: 'Punch', attack: 50 }, roll: { roll: 99, attackNumber: 50 } })
+  })
+
+  it('keeps Pick up, Pass and another weapon open after choosing again, until the roll', () => {
+    const chosen = act(disarmedTurn(), { type: 'aim', actor: HERO, by: player, aim: punch }).records
+    const picked = act(chosen, { type: 'floorPickup', actor: HERO, by: player, itemId: 'knife' })
+    expect(picked.plan.fight.state.lastAttack).toMatchObject({ attackerKey: HERO, outcome: 'picked-up' })
+    expect(heldIds(picked.records, 'hero')).toEqual(['sock', 'knife'])
+    expect(act(chosen, { type: 'pass', actor: HERO, by: player }).plan.fight.state.lastAttack).toMatchObject({ attackerKey: HERO, outcome: 'passed' })
+    const sock = { targetKey: ROY, weaponItemId: 'sock', attackId: 'swing', defense: null }
+    expect(state(act(chosen, { type: 'aim', actor: HERO, by: player, aim: sock }).records).attack!.aim).toMatchObject({ weaponItemId: 'sock' })
   })
 
   it('keeps an NPC side out of the table\'s log card: only its part, with the dice in the GM\'s detail', () => {

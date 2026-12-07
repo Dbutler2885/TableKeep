@@ -205,8 +205,14 @@ export function SneakAttackWindow(props: WindowProps) {
   const fighter = combatFightCombatant(props.attacker, props.roster)
   const sheet = fighter ? lubecCombatantRecord(fighter)?.lubec : undefined
   return (
-    <CombatWindow title="Attack" stepper={<CombatStepper steps={['Target', 'Weapon', 'Attack', 'Roll']} now={3} />} action={<CancelSneakAttack onCancel={() => props.commands.withdraw(props.gm ? null : props.attacker.key, props.attack.id)} />}>
+    <CombatWindow title="Attack" stepper={<CombatStepper steps={['Target', 'Weapon', 'Attack', 'Roll']} now={3} />} action={cancelOf(props)}>
       {sheet ? <WindowBody key={props.attack.id} {...props} fighter={fighter!} sheet={sheet} /> : <p className="note">Reading {props.attacker.name}&apos;s sheet...</p>}
     </CombatWindow>
   )
+}
+
+/** Only a granted Sneak Attack can be called off; a declared attack is made, chosen again, or passed. */
+function cancelOf(props: WindowProps) {
+  if (isRoundAttack(props.state, props.attack)) return undefined
+  return <CancelSneakAttack onCancel={() => props.commands.withdraw(props.gm ? null : props.attacker.key, props.attack.id)} />
 }

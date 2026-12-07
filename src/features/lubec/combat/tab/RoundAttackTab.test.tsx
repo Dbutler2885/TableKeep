@@ -5,6 +5,7 @@
  * roll, choosing again when the target or weapon has gone, the last result in
  * view, the GM's tools and the outcome when Out stops an attack.
  */
+import { lubecWeaponAttacks } from '../../../ruleSets/lubec/gear/weaponAttacks'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -240,6 +241,20 @@ describe('a declared attack on its turn', () => {
     show('player', 'wayne-uid', bare)
     expect(screen.queryByRole('button', { name: /Pick up here/ })).toBeNull()
     expect(button('Pass')).toBeTruthy()
+  })
+
+  it('keeps the gone weapon named, the Floor and Pass open, and no Cancel, after choosing a Punch instead', async () => {
+    mocks.roster = { characters: [kid('wayne', 'Wayne Gardner', 'wayne-uid', [knife])], npcs: [{ npc: royNpc, sheet: royRecord() }] }
+    const chosen = fightAfter(...wayneTurn)
+    const attack = chosen.fight.state.attack!
+    // The state Choose Again leaves: the open attack now aims a Punch, the declaration still names the dodgeball.
+    const punch = lubecWeaponAttacks(null).find((choice) => choice.id === 'punch')!
+    chosen.fight.state.attack = { ...attack, aim: { ...attack.aim!, weaponItemId: 'fisticuffs', attackId: 'punch' }, frozen: { ...attack.frozen!, choice: punch, weaponName: 'Punch' } }
+    show('player', 'wayne-uid', chosen)
+    expect(screen.getByText('The dodgeball is no longer in your hand.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Pick up here: costs the action/ })).toBeTruthy()
+    expect(button('Pass')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cancel attack' })).toBeNull()
   })
 
   it('stops on the Results until the GM moves on: the table waits, and the GM sees what Continue opens', async () => {

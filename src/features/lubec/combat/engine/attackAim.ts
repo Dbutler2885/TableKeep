@@ -70,11 +70,16 @@ export function freeze(record: CombatSheet, aim: CombatAim, reading: CombatAttac
 const sameUse = (before: CombatAim | null | undefined, after: CombatAim) =>
   before?.targetKey === after.targetKey && before.weaponItemId === after.weaponItemId && before.attackId === after.attackId && before.targetItemId === after.targetItemId
 
-export function readingFor(record: CombatSheet, aim: CombatAim, fight: CombatFight, fightId: string, mayKick: boolean): CombatAttackReading {
+/** The use's numbers from the sheet now, or null when that weapon cannot make that use now. */
+export function readingOrNull(record: CombatSheet, aim: CombatAim, fight: CombatFight, fightId: string, mayKick: boolean): CombatAttackReading | null {
   const context = { fightId, round: fight.state.round }
   const modifiers = combatInputModifiers(record.sheet, context)
   const limits = combatFighterHands(fight.state, combatantKey(record), record.sheet, context)
-  const reading = combatAttackReading(record.sheet, modifiers, aim.weaponItemId, aim.attackId, mayKick, limits)
+  return combatAttackReading(record.sheet, modifiers, aim.weaponItemId, aim.attackId, mayKick, limits)
+}
+
+export function readingFor(record: CombatSheet, aim: CombatAim, fight: CombatFight, fightId: string, mayKick: boolean): CombatAttackReading {
+  const reading = readingOrNull(record, aim, fight, fightId, mayKick)
   if (!reading) throw new Error(aim.attackId === 'kick' && !mayKick ? 'Kicking takes Scrapping or Boxing, or a target on the ground.' : 'That weapon cannot make that attack now. Choose again.')
   return reading
 }

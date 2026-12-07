@@ -1,5 +1,6 @@
 import type { CombatAttack, Combatant, CombatState } from '../engine/types'
 import { isRoundAttack } from '../engine/roundAttacks'
+import { declaredAttack } from '../engine/chooseAgain'
 import { combatOpponent } from '../engine/attackParty'
 import { holdChoices, holdStatus, outsidePair, shieldsHolder } from '../engine/pairs'
 import type { AttackGone } from './attackWindowModel'
@@ -38,13 +39,17 @@ function shieldNotice(attacker: Combatant, holder: string, held: Combatant): Slo
 
 type Rule = { when: (context: Context) => boolean; make: (context: Context) => SlotNotice }
 
+/** What has gone is what was declared, named even after choosing again; the GM reads it as the NPC's, the player as their own. */
+const weaponGoneWords = ({ state, attack, gm, attacker }: Context) =>
+  `The ${declaredAttack(state, attack).frozen!.weaponName.toLowerCase()} is no longer in ${gm ? `${attacker.name}'s` : 'your'} hand.`
+
 const grantWords = ({ gm, attacker }: Context) => (gm ? `${attacker.name} has a Sneak Attack.` : 'The GM granted you a Sneak Attack.')
 
 /** Most pressing first: what the table refused, what has gone since Declare, a repair, the reach reminder, the grant. */
 const RULES: readonly Rule[] = [
   { when: (c) => Boolean(c.refusal), make: (c) => notice('refusal', 'hot', 'alert', c.refusal!) },
-  { when: (c) => c.declared && c.gone.target, make: (c) => notice('target-gone', 'hot', 'status', `${combatantName(c.state, c.attack.aim!.targetKey)} is Out.`, 'Choose again.') },
-  { when: (c) => c.declared && c.gone.weapon, make: (c) => notice('weapon-gone', 'hot', 'status', `The ${c.attack.frozen!.weaponName.toLowerCase()} is no longer in your hand.`, 'Choose again.') },
+  { when: (c) => c.declared && c.gone.target, make: (c) => notice('target-gone', 'hot', 'status', `${combatantName(c.state, declaredAttack(c.state, c.attack).aim!.targetKey)} is Out.`, 'Choose again.') },
+  { when: (c) => c.declared && c.gone.weapon, make: (c) => notice('weapon-gone', 'hot', 'status', weaponGoneWords(c), 'Choose again.') },
   { when: (c) => c.declared && c.gone.position !== null, make: (c) => notice('position-gone', 'hot', 'status', c.gone.position!, 'Choose again.') },
   { when: (c) => Boolean(c.aimRefusal) && !(c.declared && c.gone.position), make: (c) => notice('aim-refused', 'cool', 'status', c.aimRefusal!) },
   { when: (c) => Boolean(c.attack.repair), make: (c) => notice('repair', 'hot', 'alert', 'Waiting for a repair.', `${c.attack.repair} Nothing has been spent or rolled.`) },

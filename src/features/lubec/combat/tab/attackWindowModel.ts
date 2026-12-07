@@ -13,7 +13,7 @@ import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttac
 import type { LubecAttackRefusal } from '../../fight/lubecFightRequest'
 import { lubecFightAttacks, lubecUsableAttacks } from '../../fight/lubecFightWeapons'
 import type { CombatAim, CombatAttack, CombatAttackRange, Combatant, CombatFrozenAim, CombatSheet, CombatState } from '../engine/types'
-import { declaredPostureRefusal } from '../engine/chooseAgain'
+import { declaredAttack, declaredPostureRefusal } from '../engine/chooseAgain'
 import { attackSegments, completeAim, sameAim, type AttackDraft, type AttackSegments } from './attackDraft'
 import { combatFightCombatant, type CombatRosterRecords } from './combatFightCombatants'
 import { lubecHandLimits, type LubecHandLimits } from '../../../ruleSets/lubec/handLimits'
@@ -237,8 +237,10 @@ export type AttackGone = { target: boolean; weapon: boolean; /** Why the declare
 const NOTHING_GONE: AttackGone = { target: false, weapon: false, position: null }
 
 /** A Sneak Attack is chosen fresh; a declared attack opens only for an Out target or a weapon no longer in hand. */
-export function attackGone(state: CombatState, attack: CombatAttack, sheet: LubecCharacterSheet, fightId: string): AttackGone {
-  if (!isRoundAttack(state, attack)) return NOTHING_GONE
+export function attackGone(state: CombatState, open: CombatAttack, sheet: LubecCharacterSheet, fightId: string): AttackGone {
+  if (!isRoundAttack(state, open)) return NOTHING_GONE
+  // Judged against the declaration, so choosing again leaves the other choices open until the roll.
+  const attack = declaredAttack(state, open)
   const aim = attack.aim!
   const target = state.combatants.find((entry) => entry.key === aim.targetKey)!.outReason !== null
   // A Disarm's named stack counts as its weapon: once the target no longer holds it, the attacker chooses again.

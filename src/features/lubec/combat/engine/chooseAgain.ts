@@ -44,12 +44,25 @@ function declaredHoldRefusal(state: CombatState, attack: CombatAttack, record: C
   return `The ${attack.frozen!.weaponName} is in a hand the hold takes: ${why}.`
 }
 
+/**
+ * The round attack as it was declared. Choosing again changes the open attack's aim, but what has gone is always judged
+ * against the declaration, so a fighter who picked another use can still change it, pick up, or pass until they roll.
+ */
+export function declaredAttack(state: CombatState, attack: CombatAttack): CombatAttack {
+  const declaration = combatantOf(state, attack.attackerKey).declaration
+  if (!isRoundAttack(state, attack) || !declaration?.aim || !declaration.frozen) return attack
+  return { ...attack, aim: declaration.aim, frozen: declaration.frozen }
+}
+
 /** What has gone since Declare: the target Out, the weapon out of hand or out of use, or the position the attack needed. */
-export const goneSinceDeclare = (state: CombatState, attack: CombatAttack, record: CombatSheet, context: CombatInputRound | null = null) => ({
-  target: combatantOf(state, attack.aim!.targetKey).outReason !== null,
-  weapon: !weaponInHand(record, attack.aim!) || disarmItemGone(state, attack.aim!),
-  position: declaredPostureRefusal(state, attack, { sheets: [record] }, context),
-})
+export function goneSinceDeclare(state: CombatState, attack: CombatAttack, record: CombatSheet, context: CombatInputRound | null = null) {
+  const declared = declaredAttack(state, attack)
+  return {
+    target: combatantOf(state, declared.aim!.targetKey).outReason !== null,
+    weapon: !weaponInHand(record, declared.aim!) || disarmItemGone(state, declared.aim!),
+    position: declaredPostureRefusal(state, declared, { sheets: [record] }, context),
+  }
+}
 
 const changedWeapon = (before: CombatAim, after: CombatAim): boolean =>
   before.weaponItemId !== after.weaponItemId || before.attackId !== after.attackId || before.targetItemId !== after.targetItemId
@@ -61,8 +74,9 @@ const changedWeapon = (before: CombatAim, after: CombatAim): boolean =>
 export function requireChooseAgain(state: CombatState, attack: CombatAttack, record: CombatSheet, next: CombatAim, context: CombatInputRound | null = null) {
   const gone = goneSinceDeclare(state, attack, record, context)
   if (gone.position) return
-  if (next.targetKey !== attack.aim!.targetKey && !gone.target) throw new Error('Your declared target is still in the fight.')
-  if (changedWeapon(attack.aim!, next) && !gone.weapon) throw new Error('Your declared weapon is still in hand.')
+  const declared = declaredAttack(state, attack).aim!
+  if (next.targetKey !== declared.targetKey && !gone.target) throw new Error('Your declared target is still in the fight.')
+  if (changedWeapon(declared, next) && !gone.weapon) throw new Error('Your declared weapon is still in hand.')
 }
 
 /** The open round attack on its aim step, and the attacker's sheet, ready for a choose-again act. */
