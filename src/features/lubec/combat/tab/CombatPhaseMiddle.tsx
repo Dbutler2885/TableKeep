@@ -8,6 +8,8 @@ import type { CombatSend } from '../useLubecCombatSend'
 import { attackCommands, type AttackCommands } from './attackCommands'
 import type { CombatViewer } from './attackWords'
 import { BeforeInitiativeMiddle } from './BeforeInitiativeMiddle'
+import { ChokeSaveWindow } from './ChokeSaveWindow'
+import { stepControls } from './stepControls'
 import type { CombatRosterRecords } from './combatFightCombatants'
 import { DeclareMiddle } from './DeclareMiddle'
 import { InitiativeMiddle } from './InitiativeMiddle'
@@ -55,5 +57,6 @@ export function CombatPhaseMiddle({ campaign, live, viewer, roster, send, onActF
     void navigate(campaignTabPath(campaign.groupId, campaign.id, attacker.kind === 'npc' ? 'npcs' : 'character'))
   }
   const props = { state, fightId: live.id, viewer, roster, commands, onActFor, onInventory }
-  return PHASE_MIDDLES[state.phase](props)
+  // A GC4 Body Save waits in whatever phase its round is in, above that phase's own window.
+  return <><ChokeSaveWindow state={state} controls={stepControls(props)} />{PHASE_MIDDLES[state.phase](props)}</>
 }

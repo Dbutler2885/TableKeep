@@ -52,6 +52,8 @@ export type LubecWoundNow =
   /** Dazed for one turn, or for 1d4 turns rolled once at landing. */
   | { kind: 'dazed'; turns: 1 | '1d4' }
   | { kind: 'knocked-down' }
+  /** A takedown's posture: down until the fighter Stands, with no Action or Defense lost by it (R4.3). */
+  | { kind: 'taken-down' }
   /** Whatever the struck hand holds is dropped, at once or unless a Handle Check succeeds. */
   | { kind: 'drop'; check: boolean }
   /** Unconscious for 2d10 minutes, and +1d5 Minimum Stress, both rolled once at landing. */

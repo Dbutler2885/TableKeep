@@ -1,6 +1,7 @@
 import { LUBEC_CONDITION_NAMES } from '../../../ruleSets/lubec/condition'
 import { StageLossNotice } from './StageLossNotice'
 import { byInitiative } from '../engine/initiative'
+import { holdStatus } from '../engine/pairs'
 import type { Combatant, CombatState } from '../engine/types'
 import { combatantRole } from './combatPhases'
 import { CombatPanel } from './CombatParts'
@@ -21,11 +22,22 @@ function evasiveWords(combatant: Combatant): string {
   return evasion.success ? ` · Evasive −${evasion.penalty}` : ' · Evasive failed'
 }
 
-/** "Player · Speed 52 · rolled 38 under", once a combatant has rolled, any Evasive Movement, and why they are Out. */
-function rowWords(combatant: Combatant, userId: string): string {
+/**
+ * " · Holding Roy · Clinch 5 · Bear hug" for a fighter in a hold, or " · Down" for one the fight alone put on the
+ * ground with nobody holding them (a wipeout, or Top left down): with no card on their sheet, no chip says so.
+ */
+function holdWordsOf(state: CombatState, combatant: Combatant): string {
+  const status = holdStatus(state, combatant.key)
+  if (status) return ` · ${status}`
+  return combatant.grounded && !combatant.prone ? ' · Down' : ''
+}
+
+/** "Player · Holding Roy · Clinch 5 · Bear hug · Speed 52 · rolled 38 under": any hold first, then the roll once made, any Evasive Movement, and why they are Out. */
+function rowWords(state: CombatState, combatant: Combatant, userId: string): string {
   const rolled = combatant.initiative
   const roll = rolled ? ` · rolled ${pad(rolled.roll)} ${rolled.success ? 'under' : 'over'}` : ''
-  return `${combatantRole(combatant, userId)} · Speed ${combatant.speed}${roll}${evasiveWords(combatant)}${outWords(combatant)}${combatant.condition ? ` · ${LUBEC_CONDITION_NAMES[combatant.condition]}` : ''}`
+  // A hold comes first: on one cut-short line it is what the table most needs to see.
+  return `${combatantRole(combatant, userId)}${holdWordsOf(state, combatant)} · Speed ${combatant.speed}${roll}${evasiveWords(combatant)}${outWords(combatant)}${combatant.condition ? ` · ${LUBEC_CONDITION_NAMES[combatant.condition]}` : ''}`
 }
 
 function RowBadge({ out, now }: { out: boolean; now: boolean }) {
@@ -44,7 +56,7 @@ function ManageCombatant({ combatant, onOut }: { combatant: Combatant; onOut: (c
 /** Each fighter keeps one line of the same height whatever they carry: the words cut short with their whole in the title, cards as chips. */
 function TurnRow({ state, combatant, place, userId, now, onOut, effects, onEffects }: RowProps) {
   const out = combatant.outReason !== null
-  const words = rowWords(combatant, userId)
+  const words = rowWords(state, combatant, userId)
   return (
     <li className={`${combatant.kind === 'character' || combatant.ally ? 'friend' : 'foe'}${out ? ' out' : now ? ' now' : ''}`} title={`${combatant.name} · ${words}`}>
       <span className="n">{place ?? '·'}</span>

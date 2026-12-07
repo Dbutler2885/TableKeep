@@ -130,8 +130,9 @@ function unconsciousCard(now: Extract<LubecWoundNow, { kind: 'unconscious' }>, r
 function nowCard(now: LubecWoundNow, rolled: LubecWoundRolled, lostByCard: LostByCard | null): LubecWoundCardSpec | null {
   if (now.kind in STAGE_KEYS) return stageCard(now as StageLoss, rolled, lostByCard)
   if (now.kind === 'unconscious') return unconsciousCard(now, rolled)
-  if (now.kind !== 'knocked-down') return null
-  return { key: 'down', part: 'Knocked down', steps: [{ until: 'combat-end', restrictions: [{ kind: 'down' }], labels: ['Standing uses Movement and Action unless a Speed Check succeeds'] }] }
+  if (now.kind !== 'knocked-down' && now.kind !== 'taken-down') return null
+  const part = now.kind === 'knocked-down' ? 'Knocked down' : 'Taken down'
+  return { key: 'down', part, steps: [{ until: 'combat-end', restrictions: [{ kind: 'down' }], labels: ['Standing uses Movement and Action unless a Speed Check succeeds'] }] }
 }
 
 const TIMER_CARDS: Readonly<Record<LubecWoundTimer, { part: string; words: (rounds: number) => string }>> = {

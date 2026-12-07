@@ -6,13 +6,14 @@ import { lubecPlaceDetached, type LubecDetachedItem } from '../../../ruleSets/lu
 import type { LubecItem } from '../../../ruleSets/lubec/gear/gearRecord'
 import { place } from '../../../ruleSets/lubec/gear/placement'
 import { repairPlan } from './attackAim'
-import { closeAttack, pad, stepRequest, tens, toLocation } from './attackFlow'
+import { closeAttack, hitQuality, pad, stepRequest, tens, toLocation } from './attackFlow'
 import { attackAt, attackRepair, combatantOf, combatSheetOf, defenderOf } from './attackParty'
 import { declaredLine, isRoundAttack } from './roundAttacks'
 import type { CombatEntropy } from './commandEntropy'
 import { requireLiveContext } from './context'
 import { requireDue } from './declare'
 import { checkSplit } from './splitRepair'
+import { isPrivateSide, privateRollLog } from './maneuvers'
 import { calledSources, combatRollMode, modeRecord, rollWithMode, successThenHigher, type CombatMode } from './combatModes'
 import { combatHands, combatInputModifiers } from './inputModifiers'
 import type { CombatAttack, CombatCommand, Combatant, CombatDefenseRoll, CombatFight, CombatHandler, CombatPlan, CombatSheet, CombatState } from './types'
@@ -64,14 +65,15 @@ function defenseLog(defender: Combatant, attack: CombatAttack, defense: CombatDe
     roll: {
       who: defender.name, what: 'Defense roll', roll: pad(defense.roll), target: `under ${defense.value}`, tone: defense.success ? 'bad' as const : 'ok' as const,
       result: defense.success ? `Holds · takes off ${defense.removes}` : 'Fails · takes off nothing',
-      extra: `Quality ${attack.roll!.quality} − ${defense.removes} = ${net}`, ...rollDiceOf(defense),
+      extra: `Quality ${hitQuality(attack)} − ${defense.removes} = ${net}`, ...rollDiceOf(defense),
     },
   }
 }
 
 /** After Defense: a stopped catchable throw waits on the catch, any other stop is a dodge, and an unstopped hit lands. */
 function afterDefense(state: CombatState, attack: CombatAttack, record: CombatSheet, net: number, entropy: CombatEntropy): CombatState {
-  if (!attack.defense?.success || net > 0) return toLocation(state, attack, net, entropy)
+  // A maneuver has nothing to catch: its stop is decided before Strength (R3.1).
+  if (attack.frozen!.choice.maneuver || !attack.defense?.success || net > 0) return toLocation(state, attack, net, entropy)
   const chance = catchChance(attack, record, net)
   if (chance <= 0) return closeAttack(state, attack, 'dodged')
   const item = caughtItem(attack)!
@@ -93,12 +95,13 @@ const handlePool = (fight: CombatFight, record: CombatSheet, command: CombatComm
 function defended(fight: CombatFight, attack: CombatAttack, record: CombatSheet, command: CombatCommand, entropy: CombatEntropy): CombatPlan {
   const defender = combatantOf(fight.state, defenderOf(attack))
   const split = defenseSplit(fight, attack, record, command)
-  if (split.amount === 0) return { fight: { ...fight, state: toLocation(fight.state, { ...attack, defense: null }, attack.roll!.quality!, entropy) }, items: [], logs: [{ event: `${defender.name} kept no Defense.`, actor: defender.key }] }
+  if (split.amount === 0) return { fight: { ...fight, state: toLocation(fight.state, { ...attack, defense: null }, hitQuality(attack), entropy) }, items: [], logs: [{ event: `${defender.name} kept no Defense.`, actor: defender.key }] }
   const mode = combatRollMode(record, { kind: 'defense', stat: 'Handle' }, { fightId: command.envelope.fightId, round: fight.state.round }, calledSources(command.payload))
   const defense = rollDefense(split, mode, entropy)
-  const net = attack.roll!.quality! - defense.removes
+  const net = hitQuality(attack) - defense.removes
   const state = afterDefense(fight.state, { ...attack, defense, net, repair: null }, record, net, entropy)
-  return { fight: { ...fight, state }, items: [], logs: [defenseLog(defender, attack, defense, net)] }
+  const log = defenseLog(defender, attack, defense, net)
+  return { fight: { ...fight, state }, items: [], logs: [isPrivateSide(fight.state, attack, defender.key) ? privateRollLog(log) : log] }
 }
 
 /**
@@ -127,7 +130,7 @@ function defendDeclared(fight: CombatFight, attack: CombatAttack, defender: Comb
   const current = split.kind === 'repaired' ? { ...fight, state: split.state } : fight
   // A repair that leaves no Defense: the hit goes on undefended.
   if (!declaredLine(current.state, current.state.attack!)) {
-    const state = toLocation(current.state, { ...current.state.attack!, defense: null }, attack.roll!.quality!, entropy)
+    const state = toLocation(current.state, { ...current.state.attack!, defense: null }, hitQuality(attack), entropy)
     return { fight: { ...current, state }, items: [], logs: [...(split.kind === 'repaired' ? [split.log] : []), { event: `${defender.name} has no Defense left.`, actor: defender.key }] }
   }
   const plan = defended(current, current.state.attack!, record, command, entropy)

@@ -32,6 +32,7 @@ vi.mock('./useCombatGmData', () => ({ useCombatGmData: () => ({ characters: [], 
 vi.mock('./useCombatPlayerRoster', () => ({ useCombatPlayerRoster: () => ({ roster: mocks.roster, writer: null }) }))
 
 const { LubecCombat } = await import('./LubecCombat')
+const { LUBEC_MANEUVER_ID } = await import('../../fight/lubecFightRequest')
 
 const campaign: Campaign = { id: 'gym', name: 'Gym', status: 'active', groupId: 'school', gmUserId: 'gm' }
 const ball: LubecItem = { id: 'ball', kind: 'weapon', mode: 'thrown', name: 'Dodgeball', carrier: 'hands', slot: 0, size: 1, qty: 1, weight: 'normal', note: '', impact: 0, wounds: ['blunt'], table: 'dodgeball', catchChance: 50, catchPutsThrowerOut: true, ranges: [{ band: 'short', modifier: 10, distance: 'across the gym' }] }
@@ -171,6 +172,16 @@ describe('moments 5 and 7: the owner picks, splits and rolls in one window', () 
     expect(screen.getByText(/Handle 46 \+ Throwing Arm 15 =/).textContent).toBe('Handle 46 + Throwing Arm 15 = 61')
     await waitFor(() => expect(sentOf('aim')).toHaveLength(1))
     expect(sentOf('aim')[0]).toMatchObject({ envelope: { actorKey: 'character:wayne', step: 'aim' }, payload: { aim: throwAtRoy } })
+  })
+
+  it('offers the grappling maneuvers as a Sneak Attack (R5.4) and persists a Clinch aim with no range to wait on', async () => {
+    show('player', 'wayne-uid', granted())
+    fireEvent.click(button('Maneuver'))
+    const attacks = within(screen.getByRole('radiogroup', { name: 'Attack' }))
+    for (const name of [/^Disarm/, /^Clinch/, /^Tackle/, /^Trip \/ Throw/]) expect(attacks.getByRole('radio', { name })).toBeTruthy()
+    fireEvent.click(attacks.getByRole('radio', { name: /^Clinch/ }))
+    await waitFor(() => expect(sentOf('aim').at(-1)?.payload.aim).toMatchObject({ targetKey: 'npc:roy', weaponItemId: LUBEC_MANEUVER_ID, attackId: 'clinch' }))
+    expect(screen.queryByText('Waiting for the GM to declare the range')).toBeNull()
   })
 
   it('waits on the GM for a throw\'s range, with Roll not live', () => {

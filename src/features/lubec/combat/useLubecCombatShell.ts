@@ -10,7 +10,8 @@ import { arrivingFightId, LUBEC_COMBAT_OFF, liveFightOf, lubecCombatTabAccess, t
 
 type Seen = { key: string; live: LubecLiveFight | null }
 
-const scopeKey = (scope: CampaignScope | null) => (scope ? `${scope.groupId}/${scope.campaignId}` : null)
+// The GM follows the fight with the GM's secrets put back, so the key names the role too.
+const scopeKey = (scope: CampaignScope | null, gm: boolean) => (scope ? `${scope.groupId}/${scope.campaignId}/${gm ? 'gm' : 'table'}` : null)
 
 /** What the workspace knows of the fight followed under `key`: off, still being read, or read. */
 function watchOf(key: string | null, seen: Seen | null): LubecCombatWatch {
@@ -20,14 +21,14 @@ function watchOf(key: string | null, seen: Seen | null): LubecCombatWatch {
 }
 
 /** One subscription to the campaign's control and the fight it names, for as long as the workspace shows a Lubec campaign. */
-export function useLubecCombatWatch(scope: CampaignScope | null, setError: (message: string) => void): LubecCombatWatch {
-  const key = scopeKey(scope)
+export function useLubecCombatWatch(scope: CampaignScope | null, setError: (message: string) => void, gm = false): LubecCombatWatch {
+  const key = scopeKey(scope, gm)
   const [seen, setSeen] = useState<Seen | null>(null)
   useEffect(() => {
     if (!key) return undefined
     // Firestore ids never contain a slash, so the key splits back into the scope it was made from.
-    const [groupId, campaignId] = key.split('/')
-    return subscribeCombat(db, { groupId, campaignId }, (live) => setSeen({ key, live }), () => setError('Could not follow the fight.'))
+    const [groupId, campaignId, view] = key.split('/')
+    return subscribeCombat(db, { groupId, campaignId }, (live) => setSeen({ key, live }), () => setError('Could not follow the fight.'), view === 'gm')
   }, [key, setError])
   return watchOf(key, seen)
 }
@@ -61,7 +62,7 @@ export const combatPath = (campaign: Campaign | null): string => (campaign ? cam
 
 /** The workspace's fight: the shared watch, what the nav offers, and the once-per-fight move to the Combat tab. */
 export function useLubecCombatShell({ campaign, gameSystem, role, userId, navigate, setError }: ShellOptions) {
-  const watch = useLubecCombatWatch(followed(campaign, gameSystem), setError)
+  const watch = useLubecCombatWatch(followed(campaign, gameSystem), setError, role === 'gm')
   const path = combatPath(campaign)
   const arrive = useCallback(() => { void navigate(path) }, [navigate, path])
   useLubecCombatArrival(watch.live, userId, arrive)

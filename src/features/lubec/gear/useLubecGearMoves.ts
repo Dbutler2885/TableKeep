@@ -50,7 +50,8 @@ async function runCarried({ toast, setSheet, setBusy }: CarryRun, { task, refuse
   setBusy(false)
   if (!r.ok) return refused(r.msg)
   if (item) setSheet(withoutCardOf(item.id))
-  if (said) toast.show(said)
+  const words = r.said ?? said
+  if (words) toast.show(words)
 }
 
 // A write across records waits on its transaction, and the page shows "Moving..." and takes no other gear edit.

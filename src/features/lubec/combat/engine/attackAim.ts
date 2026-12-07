@@ -8,6 +8,11 @@ import { requireChooseAgain } from './chooseAgain'
 import { isRoundAttack } from './roundAttacks'
 import type { CombatAim, CombatAttack, CombatCommand, Combatant, CombatFight, CombatFrozenAim, CombatHandler, CombatPlan, CombatSheet, CombatState } from './types'
 import { combatMayKick, requirePostureAllows } from './posture'
+import { requireAimItem } from './maneuvers'
+import { clinchHandsRefusal, combatFighterHands, freeHands, freshGrab, holdRefusal, outsiderLineRefusal } from './pairs'
+import { combatantKey } from './inputs'
+import type { CombatInputRound } from './inputModifiers'
+import type { LubecAttackChoice } from '../../../ruleSets/lubec/gear/weaponAttacks'
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 
@@ -22,9 +27,11 @@ function readDefense(raw: unknown): CombatAim['defense'] {
 
 /** The aim a command carries, in its stored shape. */
 export function readCombatAim(raw: unknown): CombatAim {
-  const { targetKey, weaponItemId, attackId, defense } = (raw ?? {}) as Record<string, unknown>
+  const { targetKey, weaponItemId, attackId, defense, targetItemId } = (raw ?? {}) as Record<string, unknown>
   if (![targetKey, weaponItemId, attackId].every(isText)) throw new Error('Pick a target, a weapon and an attack.')
-  return { targetKey: targetKey as string, weaponItemId: weaponItemId as string, attackId: attackId as string, defense: readDefense(defense) }
+  if (targetItemId !== undefined && !isText(targetItemId)) throw new Error('Choose what to knock out of their hands.')
+  const named = isText(targetItemId) ? { targetItemId } : {}
+  return { targetKey: targetKey as string, weaponItemId: weaponItemId as string, attackId: attackId as string, defense: readDefense(defense), ...named }
 }
 
 /** The pending requests while an attack is aimed: the attacker's Roll, and the GM's range for a ranged use. */
@@ -61,18 +68,43 @@ export function freeze(record: CombatSheet, aim: CombatAim, reading: CombatAttac
 }
 
 const sameUse = (before: CombatAim | null | undefined, after: CombatAim) =>
-  before?.targetKey === after.targetKey && before.weaponItemId === after.weaponItemId && before.attackId === after.attackId
+  before?.targetKey === after.targetKey && before.weaponItemId === after.weaponItemId && before.attackId === after.attackId && before.targetItemId === after.targetItemId
+
+/** The use's numbers from the sheet now, or null when that weapon cannot make that use now. */
+export function readingOrNull(record: CombatSheet, aim: CombatAim, fight: CombatFight, fightId: string, mayKick: boolean): CombatAttackReading | null {
+  const context = { fightId, round: fight.state.round }
+  const modifiers = combatInputModifiers(record.sheet, context)
+  const limits = combatFighterHands(fight.state, combatantKey(record), record.sheet, context)
+  return combatAttackReading(record.sheet, modifiers, aim.weaponItemId, aim.attackId, mayKick, limits)
+}
 
 export function readingFor(record: CombatSheet, aim: CombatAim, fight: CombatFight, fightId: string, mayKick: boolean): CombatAttackReading {
-  const modifiers = combatInputModifiers(record.sheet, { fightId, round: fight.state.round })
-  const reading = combatAttackReading(record.sheet, modifiers, aim.weaponItemId, aim.attackId, mayKick)
+  const reading = readingOrNull(record, aim, fight, fightId, mayKick)
   if (!reading) throw new Error(aim.attackId === 'kick' && !mayKick ? 'Kicking takes Scrapping or Boxing, or a target on the ground.' : 'That weapon cannot make that attack now. Choose again.')
   return reading
 }
 
+/** Refuse what the fighter's hold, or lack of one, does not put on their menu now (R2.2, R2.3, R4.2). */
+export function requireHoldAllows(state: CombatState, attacker: Combatant, aim: CombatAim, choice: LubecAttackChoice, record: CombatSheet, context: CombatInputRound) {
+  const item = record.sheet.gear.items.find((entry) => entry.id === aim.weaponItemId) ?? null
+  const refusal = holdRefusal(state, attacker, aim, choice, item)
+  if (refusal) throw new Error(refusal)
+  if (!freshGrab(state, attacker.key, choice.maneuver)) return
+  const hands = clinchHandsRefusal(attacker.name, freeHands(record.sheet.gear, combatFighterHands(state, attacker.key, record.sheet, context)).length)
+  if (hands) throw new Error(hands)
+}
+
 export function requireAimPeople(state: CombatState, attacker: Combatant, aim: CombatAim) {
   requireOpponent(state, attacker, aim.targetKey)
-  if (aim.defense) requireOpponent(state, attacker, aim.defense.against)
+  if (aim.defense) requireDefenseLine(state, attacker, aim.defense.against)
+  requireAimItem(state, aim)
+}
+
+/** A Defense line names an opponent the declarer may defend against: never an outsider while holding (R5.1). */
+export function requireDefenseLine(state: CombatState, declarer: Combatant, against: string) {
+  requireOpponent(state, declarer, against)
+  const barred = outsiderLineRefusal(state, declarer.key, against)
+  if (barred) throw new Error(barred)
 }
 
 /** The aim a command asks for. A round's Defense line was declared and stands, so only its target is checked now. */
@@ -83,13 +115,14 @@ function requestedAim(state: CombatState, attack: CombatAttack, attacker: Combat
     return next
   }
   requireOpponent(state, attacker, next.targetKey)
+  requireAimItem(state, next)
   return { ...next, defense: attack.aim!.defense }
 }
 
 /** Fresh numbers from the sheet; in a round only what has gone may change, and the declared split stays with the new use. */
 function frozenAim(fight: CombatFight, attack: CombatAttack, record: CombatSheet, next: CombatAim, fightId: string, mayKick: boolean): CombatFrozenAim {
   const round = isRoundAttack(fight.state, attack)
-  if (round) requireChooseAgain(fight.state, attack, record, next)
+  if (round) requireChooseAgain(fight.state, attack, record, next, { fightId, round: fight.state.round })
   const fresh = freeze(record, next, readingFor(record, next, fight, fightId, mayKick))
   return round ? { ...attack.frozen!, choice: fresh.choice, weaponName: fresh.weaponName, ranges: fresh.ranges } : fresh
 }
@@ -100,12 +133,14 @@ const aim: CombatHandler = (command, records, authority) => {
   const attack = attackAt(fight.state, command, 'aim')
   const attacker = combatantOf(fight.state, attack.attackerKey)
   const next = requestedAim(fight.state, attack, attacker, command.payload.aim)
-  requirePostureAllows(records, fight.state, attacker, next.targetKey, { fightId: command.envelope.fightId, round: fight.state.round })
   const record = combatSheetOf(records, attacker)
   const repair = attackRepair(attacker, record)
   if (repair) return repairPlan(fight, attack, attacker, repair)
-  const mayKick = combatMayKick(records, fight.state, record!.sheet, next.targetKey, { fightId: command.envelope.fightId, round: fight.state.round })
+  const context = { fightId: command.envelope.fightId, round: fight.state.round }
+  const mayKick = combatMayKick(records, fight.state, record!.sheet, next.targetKey, context)
   const frozen = frozenAim(fight, attack, record!, next, command.envelope.fightId, mayKick)
+  requirePostureAllows(records, fight.state, attacker, next.targetKey, frozen.choice, context)
+  requireHoldAllows(fight.state, attacker, next, frozen.choice, record!, context)
   const range = sameUse(attack.aim, next) ? attack.range ?? null : null
   return { fight: withAttack(fight, { ...attack, aim: next, frozen, range, repair: null }), items: [], logs: [] }
 }

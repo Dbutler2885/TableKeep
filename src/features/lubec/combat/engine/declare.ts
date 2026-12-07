@@ -1,8 +1,9 @@
 import { combatSkipsStages } from './inputs'
 import { lubecEffectiveHandle } from '../../../ruleSets/lubec/derivations'
-import { freeze, readCombatAim, readingFor, requireAimPeople } from './attackAim'
+import { freeze, readCombatAim, readingFor, requireAimPeople, requireDefenseLine, requireHoldAllows, readingOrNull } from './attackAim'
+import { fullDefenseRefusal, pairOf } from './pairs'
 import { clampHandle } from './attackMath'
-import { attackRepair, combatantOf, combatSheetOf, requireOpponent } from './attackParty'
+import { attackRepair, combatantOf, combatSheetOf } from './attackParty'
 import type { CombatLog } from './combatFeedback'
 import type { CombatEntropy } from './commandEntropy'
 import { requireGm, requireLiveContext } from './context'
@@ -15,6 +16,12 @@ import type { CombatCommand, Combatant, CombatDeclaration, CombatFight, CombatHa
 
 /** Run's settled cost: the engine records an empty declaration, with no attack and no Defense. */
 export const RAN: CombatDeclaration = { ran: true, full: false, aim: null, frozen: null, total: 0, lines: [], sourceRevision: 0 }
+
+/** Evasive Movement's settled cost, the same empty declaration: the Action is spent, so the evader skips Declare. */
+export const EVADED: CombatDeclaration = { ...RAN, ran: false, evaded: true }
+
+/** An empty declaration Movement settled for someone: no attack, no Defense, nothing of it to show as a split. */
+export const settledEmpty = (declaration: CombatDeclaration): boolean => declaration.ran || declaration.evaded === true
 
 /** Everyone fastest first. Rounds begin only once initiative has set the order. */
 export const combatOrdered = (state: CombatState): Combatant[] => state.order!.map((key) => combatantOf(state, key))
@@ -59,6 +66,19 @@ export function requireDue(state: CombatState, declarer: Combatant, record: Comb
   const due = state.woundOutbox.some((wound) => combatantKey(wound.target) === declarer.key && wound.effectiveRound <= state.round)
   if (due) throw new Error('Waiting for wounds to reach the sheet')
   requireDelivered(state, record)
+  requireHoldsCurrent(state, [declarer.key])
+}
+
+/**
+ * A hold reads its fighters' hands and condition, so a wound due to anyone in the hold these fighters are in reaches
+ * the sheet, and may end the hold, before anyone acts on it (R5.2).
+ */
+export function requireHoldsCurrent(state: CombatState, keys: readonly string[]) {
+  const members = new Set(keys.flatMap((key) => {
+    const pair = pairOf(state, key)
+    return pair ? [pair.holderKey, pair.heldKey] : []
+  }))
+  if (state.woundOutbox.some((wound) => members.has(combatantKey(wound.target)) && wound.effectiveRound <= state.round)) throw new Error('Waiting for wounds to reach the sheet')
 }
 
 function canonicalSheet(state: CombatState, declarer: Combatant, records: Parameters<CombatHandler>[1]): CombatSheet {
@@ -71,10 +91,15 @@ function canonicalSheet(state: CombatState, declarer: Combatant, records: Parame
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 
-/** The pool Full Defense puts on its one line: the chosen weapon's attack Handle, as the window sums it, otherwise Handle itself. */
+/**
+ * The pool Full Defense puts on its one line: the chosen weapon's attack Handle, as the window sums it, otherwise Handle
+ * itself. Full Defense makes no attack, so a use the fighter cannot make now (no free hand, a hand that cannot grip) is
+ * no refusal: the pool is Handle.
+ */
 function fullPool(fight: CombatFight, record: CombatSheet, raw: unknown, fightId: string): number {
   const { weaponItemId, attackId } = (raw ?? {}) as Record<string, unknown>
-  if (isText(weaponItemId) && isText(attackId)) return readingFor(record, { targetKey: '', weaponItemId, attackId, defense: null }, fight, fightId, true).total
+  const reading = isText(weaponItemId) && isText(attackId) ? readingOrNull(record, { targetKey: '', weaponItemId, attackId, defense: null }, fight, fightId, true) : null
+  if (reading) return reading.total
   return clampHandle(lubecEffectiveHandle(record.sheet, combatInputModifiers(record.sheet, { fightId, round: fight.state.round }))!)
 }
 
@@ -82,30 +107,43 @@ function fullPool(fight: CombatFight, record: CombatSheet, raw: unknown, fightId
 function fullDefense(fight: CombatFight, declarer: Combatant, record: CombatSheet, command: CombatCommand): CombatDeclaration {
   const against = command.payload.against
   if (!isText(against)) throw new Error('Full Defense names the one person you guard against.')
-  requireOpponent(fight.state, declarer, against)
+  requireDefenseLine(fight.state, declarer, against)
+  const held = fullDefenseRefusal(fight.state, declarer)
+  if (held) throw new Error(held)
   const total = fullPool(fight, record, command.payload.aim, command.envelope.fightId)
   return { ran: false, full: true, aim: null, frozen: null, total, lines: [{ against, amount: total }], sourceRevision: record.revision ?? 0 }
 }
 
 /** An attack and at most one named Defense line, split from the same pool in tens and frozen now. */
 function attackDeclaration(fight: CombatFight, declarer: Combatant, record: CombatSheet, command: CombatCommand, records: CombatRecords): CombatDeclaration {
-  if (declarer.movement?.choice === 'evade') throw new Error(`${declarer.name} moved evasively, which uses the action: no attack this round. Declare Full Defense instead.`)
   const aim = readCombatAim(command.payload.aim)
   requireAimPeople(fight.state, declarer, aim)
-  requirePostureAllows(records, fight.state, declarer, aim.targetKey, { fightId: command.envelope.fightId, round: fight.state.round })
   const context = { fightId: command.envelope.fightId, round: fight.state.round }
   const frozen = freeze(record, aim, readingFor(record, aim, fight, command.envelope.fightId, combatMayKick(records, fight.state, record.sheet, aim.targetKey, context)))
+  requirePostureAllows(records, fight.state, declarer, aim.targetKey, frozen.choice, context)
+  requireHoldAllows(fight.state, declarer, aim, frozen.choice, record, context)
   return { ran: false, full: false, aim, frozen, total: frozen.total, lines: aim.defense ? [aim.defense] : [], sourceRevision: frozen.sourceRevision }
 }
 
 const nameOf = (state: CombatState, key: string): string => combatantOf(state, key).name
+
+/** "Slash at Roy", or a hold maneuver as the table says it: "Clinch Roy", "Break Free of Roy". */
+const HOLD_USES: Readonly<Record<string, string>> = { clinch: 'Clinch', tackle: 'Tackle', tripThrow: 'Trip / Throw', pinMount: 'Pin / Mount', tighten: 'Tighten on', release: 'Release', breakFree: 'Break Free of' }
+const usedOn = (choice: { name: string; maneuver?: string }, target: string): string =>
+  (choice.maneuver && HOLD_USES[choice.maneuver] ? `${HOLD_USES[choice.maneuver]} ${target}` : `${choice.name} at ${target}`)
 
 function declaredLog(state: CombatState, declarer: Combatant, declaration: CombatDeclaration): CombatLog {
   const line = declaration.lines[0]
   const defense = line ? `Defense ${line.amount} against ${nameOf(state, line.against)}` : 'no Defense'
   if (declaration.full) return { event: `${declarer.name} declared Full Defense, no attack: ${defense}.`, actor: declarer.key }
   const { aim, frozen } = declaration
-  return { event: `${declarer.name} declared: ${frozen!.choice.name} at ${nameOf(state, aim!.targetKey)}, ATK ${frozen!.attack}, ${defense}.`, actor: declarer.key }
+  const use = usedOn(frozen!.choice, nameOf(state, aim!.targetKey))
+  // Release rolls nothing (R4.6), so it has no attack number to name.
+  if (frozen!.choice.maneuver === 'release') return { event: `${declarer.name} declared: ${use}, ${defense}.`, actor: declarer.key }
+  const event = `${declarer.name} declared: ${use}, ATK ${frozen!.attack}, ${defense}.`
+  // An NPC's maneuver numbers are the GM's (R6.2): the table hears what was declared, the GM's log keeps the attack number.
+  if (declarer.kind !== 'npc' || !frozen!.choice.maneuver) return { event, actor: declarer.key }
+  return { event: `${declarer.name} declared: ${use}, ${defense}.`, actor: declarer.key, detail: { event } }
 }
 
 /** The GM's NPC choice is final; player choices keep their turn while awaiting approval. */

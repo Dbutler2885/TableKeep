@@ -497,6 +497,23 @@ service cloud.firestore {
             allow update: if false;
             allow delete: if isCampaignGm(groupId, campaignId);
           }
+
+          // An NPC's maneuver numbers and dice, and the receipts (seed included) of the
+          // commands that rolled them, are the GM's alone: the table's copies only
+          // name them, so no player read can show or rebuild them.
+          match /gmState/{docId} {
+            allow read, write: if isCampaignGm(groupId, campaignId);
+          }
+
+          match /gmLog/{entryId} {
+            allow read, create, delete: if isCampaignGm(groupId, campaignId);
+            allow update: if false;
+          }
+
+          match /gmReceipts/{commandId} {
+            allow read, create, delete: if isCampaignGm(groupId, campaignId);
+            allow update: if false;
+          }
         }
 
         match /itemApprovals/{approvalId} {

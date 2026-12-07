@@ -11,9 +11,9 @@ import { lubecAttackHandle, type LubecAttackHandle } from '../../ruleSets/lubec/
 import { lubecFisticuffsHands, lubecFreeHands, lubecHeld, lubecHeldUnusable, type LubecHands, type LubecHeld } from '../../ruleSets/lubec/gear/held'
 import { LUBEC_FREE_HANDS, lubecHandUnusable, type LubecHandLimits } from '../../ruleSets/lubec/handLimits'
 import type { LubecWielder } from '../../ruleSets/lubec/gear/minStrength'
-import { lubecWeaponAttacks, type LubecAttackChoice } from '../../ruleSets/lubec/gear/weaponAttacks'
+import { lubecManeuverChoices, lubecWeaponAttacks, type LubecAttackChoice } from '../../ruleSets/lubec/gear/weaponAttacks'
 import { HAND_NAMES } from '../lubecHandChips'
-import { LUBEC_FISTICUFFS_ID } from './lubecFightRequest'
+import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from './lubecFightRequest'
 
 /** One cell of the picks: what a hand holds, or that it is free. */
 export type LubecFightCell =
@@ -63,6 +63,7 @@ export function lubecFightCells(gear: LubecGear, wielder: LubecWielder, limits: 
 /** The same legal uses drive the card, attack choices and selected-weapon validation: a weapon in a hand out of use has none. */
 export function lubecFightAttacks(gear: LubecGear, weaponId: string | null, mayKick = false, limits: LubecHandLimits = LUBEC_FREE_HANDS): LubecAttackChoice[] {
   if (weaponId === LUBEC_FISTICUFFS_ID) return fisticuffsAttacks(gear, mayKick, limits)
+  if (weaponId === LUBEC_MANEUVER_ID) return lubecManeuverChoices()
   const held = lubecHeld(gear).find((entry) => entry.itemId === weaponId)
   const item = gear.items.find((item) => item.id === held?.itemId)
   return item && !lubecHeldUnusable(held!, limits) ? lubecWeaponAttacks(item) : []
@@ -80,6 +81,12 @@ export function lubecFightFists(gear: LubecGear, wielder: LubecWielder, mayKick 
   return { offered: true, attack: lubecAttackHandle(wielder, gear, { weapon: null, hands }), line: fistsLine(attacks) }
 }
 
+/** Every use the attacker has in hand now: each usable held weapon's, then Fisticuffs'. */
+export function lubecUsableAttacks(gear: LubecGear, mayKick = false, limits: LubecHandLimits = LUBEC_FREE_HANDS): LubecAttackChoice[] {
+  const held = lubecHeld(gear).filter((entry) => entry.weapon && !lubecHeldUnusable(entry, limits))
+  return [...held.flatMap((entry) => lubecFightAttacks(gear, entry.itemId, mayKick, limits)), ...fisticuffsAttacks(gear, mayKick, limits)]
+}
+
 /** Resolve an explicit use without silently replacing a now-illegal Punch with Kick. */
 export function lubecFightAttack(gear: LubecGear, weaponId: string | null, mayKick = false, attackId: string | null = null, limits: LubecHandLimits = LUBEC_FREE_HANDS): LubecAttackChoice | null {
   const attacks = lubecFightAttacks(gear, weaponId, mayKick, limits)
@@ -90,6 +97,7 @@ export function lubecFightAttack(gear: LubecGear, weaponId: string | null, mayKi
 export function lubecChosenWeaponName(gear: LubecGear, weaponId: string | null, mayKick = false, attackId: string | null = null, limits: LubecHandLimits = LUBEC_FREE_HANDS): string | null {
   if (!lubecFightAttack(gear, weaponId, mayKick, attackId, limits)) return null
   if (weaponId === LUBEC_FISTICUFFS_ID) return 'Fisticuffs'
+  if (weaponId === LUBEC_MANEUVER_ID) return 'Maneuver'
   return lubecHeld(gear).find((held) => held.itemId === weaponId)?.name ?? null
 }
 

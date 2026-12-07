@@ -3,7 +3,7 @@ import { assertLubecItemOwnership } from '../../../ruleSets/lubec/gear/itemIdent
 import { combatEntropy } from './commandEntropy'
 import { requireGm, requireLiveContext } from './context'
 import { placeCombatFloor } from './floor'
-import { combatantKey, combatSetupIssues, publicCombatant } from './inputs'
+import { combatantKey, combatHeldItems, combatSetupIssues, publicCombatant } from './inputs'
 import { combatSummaryHandlers } from './summaries'
 import { settleCombatAttack } from './settlement'
 import { combatDeclareHandlers } from './declare'
@@ -15,6 +15,13 @@ import { combatChooseAgainHandlers } from './chooseAgain'
 import { combatOutHandlers } from './outReturn'
 import { combatResultsHandlers, withRoundFlow } from './roundAttacks'
 import { combatSplitRepairHandlers } from './splitRepair'
+import { combatFloorDropHandlers } from './floorDrop'
+import { combatManeuverHandlers } from './maneuvers'
+import { combatHoldHandlers } from './holds'
+import { combatStartHoldHandlers } from './startHolds'
+import { combatChokeSaveHandlers } from './chokeSaves'
+import { settlePairs } from './pairs'
+import { stoppedDeclarationLogs } from './stages'
 import type { CombatWound } from '../woundTypes'
 import type { Combatant, CombatCommand, CombatHandler, CombatPlan, CombatRecords, CombatState, StartPayload } from './types'
 
@@ -62,6 +69,9 @@ export { settleCombatAttack }
 const close: CombatHandler = (command, records, authority) => {
   requireGm(authority)
   const fight = requireLiveContext(command, records, authority)
+  // A triggered GC4 Body Save is resolved normally, before the fight's closing ticks can be written.
+  const waiting = fight.state.chokeSaves?.[0]
+  if (waiting) throw new Error(`${fight.state.combatants.find((entry) => entry.key === waiting.heldKey)?.name ?? 'Someone'}'s Body Save for the choke comes first.`)
   if (fight.state.closing) return { fight, items: [], logs: [] }
   const round = fight.state.round
   const closings: CombatWound[] = fight.state.combatants.map((entry) => ({
@@ -79,8 +89,9 @@ const end: CombatHandler = (command, records, authority) => {
   if (fight.state.woundOutbox.length) throw new Error('Wounds must be delivered before combat can end.')
   const state = settleCombatAttack(fight.state)
   const exported = lubecExportDetached(state.floor, records.items)
+  // Every hold ends with the fight (R5.3); the GM narrates any restraint that goes on outside Combat.
   return {
-    fight: { ...fight, status: 'ended', state: { ...state, floor: exported.floor } },
+    fight: { ...fight, status: 'ended', state: { ...state, floor: exported.floor, pairs: [] } },
     control: null, items: exported.drops.map((value) => ({ id: value.id, value })),
     logs: [{ event: 'Combat ended. Floor returned to GM Items.', actor: null }],
   }
@@ -103,10 +114,32 @@ const interrupt: CombatHandler = (command, records, authority) => {
   return { fight: { ...fight, state: settleCombatAttack(fight.state) }, items: [], logs: [{ event: 'Attack interrupted: attacker Out.', actor: attacker.key }] }
 }
 
-export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers }
+export const combatLifecycleHandlers: Readonly<Record<string, CombatHandler>> = { start, close, end, place, interrupt, ...combatSummaryHandlers, ...combatSneakAttackHandlers, ...combatInitiativeHandlers, ...combatMovementHandlers, ...combatMovementSettleHandlers, ...combatDeclareHandlers, ...combatChooseAgainHandlers, ...combatOutHandlers, ...combatResultsHandlers, ...combatSplitRepairHandlers, ...combatFloorDropHandlers, ...combatManeuverHandlers, ...combatHoldHandlers, ...combatStartHoldHandlers, ...combatChokeSaveHandlers }
+
+/** A command that changes what someone holds publishes their hands with it, so a Disarm never names what has gone. */
+function withHeldPublished(plan: CombatPlan): CombatPlan {
+  if (!plan.sheets?.length) return plan
+  const held = new Map(plan.sheets.map((entry) => [combatantKey(entry.selection), combatHeldItems(entry.gear)]))
+  const combatants = plan.fight.state.combatants.map((entry) => (held.has(entry.key) ? { ...entry, held: held.get(entry.key)! } : entry))
+  return { ...plan, fight: { ...plan.fight, state: { ...plan.fight.state, combatants } } }
+}
+
+/** Every hold the fight no longer allows ends in the same command that changed it, before anyone acts on it (R5.2, R5.3). */
+function withPairsSettled(plan: CombatPlan): CombatPlan {
+  const settled = settlePairs(plan.fight.state)
+  if (settled.state === plan.fight.state) return plan
+  return { ...plan, fight: { ...plan.fight, state: settled.state }, logs: [...plan.logs, ...settled.logs] }
+}
+
+/** Says, in the log, whose standing declaration a loss stopped during this command (before the round can move on). */
+function withStoppedSaid(before: CombatState | null | undefined, plan: CombatPlan): CombatPlan {
+  const said = stoppedDeclarationLogs(before, plan.fight.state)
+  return said.length ? { ...plan, logs: [...plan.logs, ...said] } : plan
+}
 
 export function planCombatCommand(command: CombatCommand, records: CombatRecords, authority: Parameters<CombatHandler>[2], handlers = combatLifecycleHandlers, entropy = combatEntropy(command)): CombatPlan {
   const handler = handlers[command.payload.type]
   if (!handler) throw new Error('Unknown combat command.')
-  return withRoundFlow(handler(command, records, authority, entropy), entropy)
+  const planned = withPairsSettled(withHeldPublished(handler(command, records, authority, entropy)))
+  return withRoundFlow(withStoppedSaid(records.fight?.state, planned), entropy)
 }

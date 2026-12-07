@@ -20,6 +20,7 @@ export function refreshedCombatant(combatant: Combatant, sheets: readonly Combat
   const rest = { ...combatant }
   delete rest.condition
   delete rest.prone
+  delete rest.handsOut
   return { ...rest, ...summary, speed: speedOf(combatant, speed, phase) }
 }
 

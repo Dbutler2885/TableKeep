@@ -7,6 +7,7 @@ import type { AttackCommands, MovementPick } from './attackCommands'
 import type { CombatViewer } from './attackWords'
 import type { CombatRosterRecords } from './combatFightCombatants'
 import { pickupBlocked } from './movementModel'
+import { holdMovementRefusal } from '../engine/pairs'
 import { combatMovementLimits } from '../engine/inputModifiers'
 import { LUBEC_FREE_MOVEMENT, type LubecMovementLimits } from '../../../ruleSets/lubec/movementLimits'
 import { combatCatchLine, combatFloorRows, type CombatFloorRow } from './combatFloorRows'
@@ -18,9 +19,9 @@ import { useCombatRun, type CombatRun } from './useCombatRun'
 /** Each choice's name and what it costs. Run's words follow the settled rule: it costs the attack and Defense. */
 const CHOICES: readonly (readonly [CombatMovementChoice, string, string])[] = [
   ['stay', 'Move or stay', ''],
-  ['stand', 'Stand', 'Roll Speed. Success spends Movement only; failure also loses Action and Defense.'],
+  ['stand', 'Stand', 'Roll Speed: you stand either way. Failure also costs Action, Defense and Stress.'],
   ['run', 'Run', 'Costs your attack and your Defense this round.'],
-  ['evade', 'Evasive', 'Uses your action: no attack this round. Roll Speed; a success makes ranged attacks at you harder.'],
+  ['evade', 'Evasive', 'Uses your action: no attack and no Defense this round. Roll Speed; a success makes ranged attacks at you harder.'],
   ['pickup', 'Pick up', 'Uses your movement.'],
   ['leave', 'Leave the fight', 'You go Out once the GM confirms you can get away.'],
 ]
@@ -83,20 +84,23 @@ export type MovementProps = { state: CombatState; viewer: CombatViewer; roster: 
 
 export type MoveProps = { state: CombatState; combatant: Combatant; sheet: LubecCharacterSheet | null; commands: AttackCommands; named: boolean }
 
-type CardsProps = { down: boolean; shown: Draft; live: boolean; limits: LubecMovementLimits; onChoose: (choice: CombatMovementChoice) => void }
+type CardsProps = { down: boolean; shown: Draft; live: boolean; limits: LubecMovementLimits; held: (choice: CombatMovementChoice) => string | null; onChoose: (choice: CombatMovementChoice) => void }
 
 /** Staying down keeps the fighter on the ground, where they cannot attack. */
-const STAY_DOWN_WORDS = 'No attack from the ground this round.'
+const STAY_DOWN_WORDS = 'From the ground you can shoot or throw at someone standing, and fight anyone else on the ground.'
 
-/** Why a choice is unavailable: knocked down, or the card that forbids Run or Evasive; null when it can be chosen. */
-function blockedWords(choice: CombatMovementChoice, down: boolean, limits: LubecMovementLimits): string | null {
+/** Why a choice is unavailable: a hold, knocked down, or the card that forbids Run, Evasive or Stand; null when it can be chosen. */
+function blockedWords(choice: CombatMovementChoice, down: boolean, limits: LubecMovementLimits, held: CardsProps['held']): string | null {
+  const hold = held(choice)
+  if (hold) return hold
+  if (choice === 'stand') return limits.stand
   if (choice !== 'run' && choice !== 'evade') return null
   return down ? 'Knocked down: Stay down or Stand.' : limits[choice]
 }
 
 type CardProps = { choice: CombatMovementChoice; name: string; words: string; down: boolean; blocked: string | null; checked: boolean; live: boolean; onChoose: (choice: CombatMovementChoice) => void }
 
-/** One Movement choice; someone on the ground sees Stay as Stay down, with no attack. */
+/** One Movement choice; someone on the ground sees Stay as Stay down, and what they can still attack from there. */
 function MoveCard({ choice, name, words, down, blocked, checked, live, onChoose }: CardProps) {
   const stayingDown = down && choice === 'stay'
   return (
@@ -106,11 +110,11 @@ function MoveCard({ choice, name, words, down, blocked, checked, live, onChoose 
   )
 }
 
-function MoveCards({ down, shown, live, limits, onChoose }: CardsProps) {
+function MoveCards({ down, shown, live, limits, held, onChoose }: CardsProps) {
   return (
     <div className="moves" role="radiogroup" aria-label="Movement">
       {CHOICES.filter(([choice]) => choice !== 'stand' || down).map(([choice, name, words]) => (
-        <MoveCard key={choice} choice={choice} name={name} words={words} down={down} blocked={blockedWords(choice, down, limits)} checked={shown.choice === choice} live={live} onChoose={onChoose} />
+        <MoveCard key={choice} choice={choice} name={name} words={words} down={down} blocked={blockedWords(choice, down, limits, held)} checked={shown.choice === choice} live={live} onChoose={onChoose} />
       ))}
     </div>
   )
@@ -121,16 +125,16 @@ const askWords = (combatant: Combatant, named: boolean): string => {
   return named ? `${combatant.name}: what do you do this round?` : 'What do you do this round?'
 }
 
-type FloorPickProps = { state: CombatState; shown: Draft; draft: Draft; live: boolean; sheet: LubecCharacterSheet | null; onDraft: (draft: Draft) => void }
+type FloorPickProps = { state: CombatState; combatant: Combatant; shown: Draft; draft: Draft; live: boolean; sheet: LubecCharacterSheet | null; onDraft: (draft: Draft) => void }
 
 /** The Floor with a Pick up button on each row, live while Pick up waits for its pick. */
-function FloorPicks({ state, shown, draft, live, sheet, onDraft }: FloorPickProps) {
+function FloorPicks({ state, combatant, shown, draft, live, sheet, onDraft }: FloorPickProps) {
   const pickedRow = rowOfRecord(state, shown.picked)
   const rows = combatFloorRows(state.floor)
   const picking = live && draft.choice === 'pickup' && !draft.picked
   return (
     <ul className="roster spaced">
-      {rows.map((row) => <PickRow key={row.key} row={row} picked={row.key === pickedRow?.key} live={picking} blocked={pickupBlocked(sheet, row)} onPick={() => onDraft({ ...draft, picked: row.recordIds[0] })} />)}
+      {rows.map((row) => <PickRow key={row.key} row={row} picked={row.key === pickedRow?.key} live={picking} blocked={pickupBlocked(sheet, row, state, combatant.key)} onPick={() => onDraft({ ...draft, picked: row.recordIds[0] })} />)}
       {rows.length ? null : <li>Nothing on the Floor.</li>}
     </ul>
   )
@@ -143,7 +147,7 @@ const shownChoice = (combatant: Combatant, draft: Draft): Draft =>
 function StandResult({ combatant }: { combatant: Combatant }) {
   const stand = combatant.movement?.stand
   if (!stand) return null
-  return <p role="status">{stand.success ? 'Standing: Movement spent.' : 'Still down: Movement, Action and Defense spent.'} Speed {stand.target}, rolled {stand.dice.join(', ')}.</p>
+  return <p role="status">{stand.success ? 'Standing: Movement spent.' : `Standing after a failed Check: Movement, Action and Defense spent, +${stand.stress} Stress.`} Speed {stand.target}, rolled {stand.dice.join(', ')}.</p>
 }
 
 /** Moment 4 for one combatant this viewer moves: the four cards, the Floor with its Pick up buttons, and Confirm. */
@@ -152,16 +156,16 @@ export function MoveWindow({ state, combatant, sheet, commands, named }: MovePro
   const run = useCombatRun()
   const live = !combatant.movement
   const shown = shownChoice(combatant, draft)
-  const down = Boolean(sheet && downCards(sheet, null).length)
+  const down = combatant.grounded === true || Boolean(sheet && downCards(sheet, null).length)
   return (
     <CombatWindow title="Movement" stepper={<PhaseStepper state={state} />} foot={<MoveFoot combatant={combatant} draft={draft} run={run} onConfirm={() => run.run(() => commands.move(combatant.key, pickOf(draft)))} />}>
       <CombatRefusal refusal={run.refusal} />
       <StageLossNotice state={state} combatantKey={combatant.key} />
       <p className="ask">{askWords(combatant, named)}</p>
       <StandResult combatant={combatant} />
-      <MoveCards down={down} shown={shown} live={live} limits={sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT} onChoose={(choice) => setDraft({ choice, picked: null })} />
+      <MoveCards down={down} shown={shown} live={live} limits={sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT} held={(choice) => holdMovementRefusal(state, combatant.key, choice)} onChoose={(choice) => setDraft({ choice, picked: null })} />
       <span className="label">On the Floor</span>
-      <FloorPicks state={state} shown={shown} draft={draft} live={live} sheet={sheet} onDraft={setDraft} />
+      <FloorPicks state={state} combatant={combatant} shown={shown} draft={draft} live={live} sheet={sheet} onDraft={setDraft} />
     </CombatWindow>
   )
 }

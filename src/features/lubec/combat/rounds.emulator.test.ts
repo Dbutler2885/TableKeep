@@ -330,3 +330,47 @@ describe('an ordinary round between the GM and two players', () => {
     expect(await act('gm', 'late-defend', ROY, { type: 'defend', split: { amount: 0 } })).toMatchObject({ ok: false })
   })
 })
+
+describe('Free drops from Gear to the Floor', () => {
+  const seen = { carrier: 'hands', pocket: null, slot: 0 }
+  const gmDropped = async () => (await getDocs(collection(as('gm'), root, 'gmItems'))).docs.filter((entry) => entry.data().status === 'dropped').map((entry) => entry.id).sort()
+
+  it('takes a dropped thing off the sheet onto the Floor, free, and End exports it to the GM\'s Items once, replay included', async () => {
+    await seed('characters/hero', sheet('Wayne', 'player', [ball('hero-ball', 0)]))
+    const player = as('player')
+    const drop = await command(player, 'drop-hero-ball', HERO, { type: 'drop', itemId: 'hero-ball', seen })
+    expect(await commit(player, drop, 'player')).toMatchObject({ ok: true })
+    expect((await readSheet(as('gm'), 'characters/hero')).lubec.gear.items).toEqual([])
+    const { state } = await readFight(as('spectator'))
+    expect(state.floor.map((record) => record.item.id)).toEqual(['floor-ball', 'hero-ball'])
+    expect(state.combatants.find((entry) => entry.key === HERO)).toMatchObject({ interactionSequence: 0 })
+    expect(state.pendingActions).toEqual(expect.arrayContaining([{ combatantKey: HERO, action: 'movement' }]))
+    expect(await act('gm', 'end', null, { type: 'end' })).toMatchObject({ ok: true })
+    expect(await gmDropped()).toEqual(['floor-ball', 'hero-ball'])
+    expect(await commit(player, structuredClone(drop), 'player')).toMatchObject({ ok: true })
+    expect(await act('gm', 'end-again', null, { type: 'end' })).toMatchObject({ ok: false })
+    expect(await gmDropped()).toEqual(['floor-ball', 'hero-ball'])
+    expect((await readSheet(as('gm'), 'characters/hero')).lubec.gear.items).toEqual([])
+    expect((await readFight(as('spectator'))).state.floor).toEqual([])
+  })
+
+  it('refuses a drop that loses the race with End, leaving the thing on the sheet and nowhere else', async () => {
+    await seed('characters/hero', sheet('Wayne', 'player', [ball('hero-ball', 0)]))
+    const player = as('player')
+    const drop = await command(player, 'late-drop', HERO, { type: 'drop', itemId: 'hero-ball', seen })
+    expect(await act('gm', 'end', null, { type: 'end' })).toMatchObject({ ok: true })
+    expect(await commit(player, drop, 'player')).toEqual({ ok: false, reason: 'That fight is not live.' })
+    expect((await readSheet(as('gm'), 'characters/hero')).lubec.gear.items.map((item) => item.id)).toEqual(['hero-ball'])
+    expect(await gmDropped()).toEqual(['floor-ball'])
+  })
+
+  it('is the dropper\'s own or the GM\'s, and refuses a thing that has moved since it was seen', async () => {
+    expect(await act('player', 'drop-roy', ROY, { type: 'drop', itemId: 'roy-ball', seen })).toEqual({ ok: false, reason: 'That combatant belongs to someone else.' })
+    await seed('characters/hero', sheet('Wayne', 'player', [ball('hero-ball', 0)]))
+    expect(await act('player2', 'drop-hero', HERO, { type: 'drop', itemId: 'hero-ball', seen })).toEqual({ ok: false, reason: 'That combatant belongs to someone else.' })
+    expect(await act('player', 'drop-moved', HERO, { type: 'drop', itemId: 'hero-ball', seen: { ...seen, slot: 1 } })).toEqual({ ok: false, reason: 'Someone moved that first. Nothing changed.' })
+    expect(await act('gm', 'drop-npc', ROY, { type: 'drop', itemId: 'roy-ball', seen })).toMatchObject({ ok: true })
+    expect((await readSheet(as('gm'), 'npcSheets/roy')).lubec.gear.items).toEqual([])
+    expect((await readFight(as('spectator'))).state.floor.map((record) => record.item.id)).toEqual(['floor-ball', 'roy-ball'])
+  })
+})

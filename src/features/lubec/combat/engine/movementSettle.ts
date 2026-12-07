@@ -1,13 +1,13 @@
+import { combatFighterHands } from './pairs'
 import { valueBreakdownOf } from './rollBreakdown'
 import { lubecPlaceDetached, lubecTakeDetached, type LubecDetachedItem } from '../../../ruleSets/lubec/gear/detachedItems'
 import { combatSheetOf } from './attackParty'
 import type { CombatLog } from './combatFeedback'
 import { requireGm, requireLiveContext } from './context'
-import { combatOrdered, RAN, withDeclareRequests } from './declare'
+import { combatOrdered, EVADED, RAN, withDeclareRequests } from './declare'
 import type { CombatEntropy } from './commandEntropy'
 import { evasionLog, rollEvasion } from './evasion'
 import type { CombatCommand, Combatant, CombatEvasion, CombatHandler, CombatPlan, CombatRecords, CombatState } from './types'
-import { combatHands } from './inputModifiers'
 
 type Settling = { floor: LubecDetachedItem[]; sheets: NonNullable<CombatPlan['sheets']>; logs: CombatLog[]; evasions: ReadonlyMap<string, CombatEvasion> }
 
@@ -15,7 +15,7 @@ const lost = (settling: Settling, claimant: Combatant, event: string): Settling 
   ({ ...settling, logs: [...settling.logs, { event, actor: claimant.key }] })
 
 /** One claim against the Floor and hands as they stand now: an earlier claimant may have taken it, and hands may have filled. */
-function pickUp(settling: Settling, claimant: Combatant, item: string, records: CombatRecords, command: CombatCommand): Settling {
+function pickUp(settling: Settling, claimant: Combatant, item: string, records: CombatRecords, command: CombatCommand, state: CombatState): Settling {
   const claim = claimant.movement!.pickup!
   const record = combatSheetOf(records, claimant)
   if (!record) return lost(settling, claimant, `${claimant.name} could not pick up the ${item}: the sheet could not be read.`)
@@ -23,7 +23,7 @@ function pickUp(settling: Settling, claimant: Combatant, item: string, records: 
   if (!source || source.item.qty < claim.qty) return lost(settling, claimant, `${claimant.name} reached for the ${item}, but someone faster took it.`)
   const itemCommand = { commandId: command.envelope.id, role: `pickup:${claimant.key}` }
   const taken = lubecTakeDetached(settling.floor, claim.itemId, claim.qty, itemCommand)
-  const arrival = lubecPlaceDetached(record.sheet.gear, taken.detached, itemCommand, 'hands', combatHands(record.sheet, { fightId: command.envelope.fightId, round: command.envelope.round }))
+  const arrival = lubecPlaceDetached(record.sheet.gear, taken.detached, itemCommand, 'hands', combatFighterHands(state, claimant.key, record.sheet, { fightId: command.envelope.fightId, round: command.envelope.round }))
   if (!arrival.ok) return lost(settling, claimant, `${claimant.name} could not pick up the ${item}: no free hand.`)
   const sheets = [...settling.sheets, { selection: { kind: claimant.kind, sheetId: claimant.sheetId }, gear: arrival.gear }]
   return { ...settling, floor: taken.records, sheets, logs: [...settling.logs, { event: `${claimant.name} picked up the ${item}.`, actor: claimant.key }] }
@@ -55,16 +55,17 @@ function settleOne(settling: Settling, combatant: Combatant, state: CombatState,
   if (!pickup) return { ...settling, logs: [...settling.logs, { event: REVEALED[choice](combatant.name), actor: combatant.key }] }
   // A claim names a record that was on the Floor when it was confirmed, and nothing but settlement takes from the Floor during Movement.
   const item = state.floor.find((entry) => entry.item.id === pickup.itemId)!.item.name
-  return pickUp(settling, combatant, item, records, command)
+  return pickUp(settling, combatant, item, records, command, state)
 }
 
-/** A confirmed Leave goes Out as the stage closes, and a runner's empty declaration is recorded. */
+/** A confirmed Leave goes Out as the stage closes, and a runner's or an evader's empty declaration is recorded. */
 function closed(combatant: Combatant): Combatant {
   if (combatant.outReason !== null) return combatant
   // Movement completes only once everyone still in the fight has confirmed a choice.
   const { leave, choice } = combatant.movement!
   if (leave === 'confirmed') return { ...combatant, outReason: 'left' }
-  return choice === 'run' ? { ...combatant, declaration: RAN } : combatant
+  if (choice === 'run') return { ...combatant, declaration: RAN }
+  return choice === 'evade' ? { ...combatant, declaration: EVADED } : combatant
 }
 
 /** An evader keeps their Speed roll on their Movement for the rest of the round. */

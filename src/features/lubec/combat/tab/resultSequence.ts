@@ -1,33 +1,48 @@
 import { armorAbsorbed, signed } from '../engine/attackFlow'
 import { lubecAdvantageName } from '../../../ruleSets/lubec/checkRoll'
 import { locName } from '../../../ruleSets/lubec/gear/gearRules'
-import type { CombatAttack, CombatCatchRoll, CombatDefenseRoll, CombatImpact, CombatStrengthRoll } from '../engine/types'
+import type { CombatAttack, CombatCatchRoll, CombatContestSide, CombatDefenseRoll, CombatImpact, CombatManeuver, CombatSlam, CombatStrengthRoll } from '../engine/types'
 import { isThrow } from './attackWords'
 
 /** One card of the result sequence, in the mock-up's order. */
-export type ResultStep = 'attack' | 'defense' | 'catch' | 'location' | 'wound' | 'check'
+export type ResultStep = 'attack' | 'defense' | 'catch' | 'location' | 'wound' | 'contest' | 'grip' | 'slam' | 'check'
 
 export const STEP_NAMES: Readonly<Record<ResultStep, string>> = {
-  attack: 'Attack roll', defense: 'Defense roll', catch: 'Catch roll', location: 'Where it lands', wound: 'The wound', check: 'Check',
+  attack: 'Attack roll', defense: 'Defense roll', catch: 'Catch roll', location: 'Where it lands', wound: 'The wound', contest: 'Strength against Strength', grip: 'The hold', slam: 'The Slam', check: 'Check',
 }
+
+/** A maneuver: past Defense it is decided by both fighters' Strength, never a wound table. */
+export const isManeuverAttack = (attack: CombatAttack): boolean => Boolean(attack.frozen?.choice.maneuver)
 
 /** A card's heading: the row's own "Body Save" or "Handle Check" for its roll, otherwise the step's name. */
 export function cardName(attack: CombatAttack, card: ResultStep): string {
-  const check = card === 'check' ? attack.row!.check! : null
-  return check ? `${check.against} ${check.kind === 'save' ? 'Save' : 'Check'}` : STEP_NAMES[card]
+  if (card === 'check') return checkName(attack.row!.check!)
+  return card === 'contest' && isBreakFree(attack) ? 'Strength to break free' : STEP_NAMES[card]
 }
+
+/** "Body Save", "Fear Check". */
+const checkName = (check: { against: string; kind: string }): string => `${check.against} ${check.kind === 'save' ? 'Save' : 'Check'}`
+
+const isBreakFree = (attack: CombatAttack): boolean => attack.frozen?.choice.maneuver === 'breakFree'
 
 /** The card the attack's persisted step belongs to; Strength is the wound card's first roll. */
 const CARD_OF: Readonly<Record<string, ResultStep>> = { defense: 'defense', catch: 'catch', location: 'location', strength: 'wound', wound: 'wound', check: 'check' }
-export const activeCard = (attack: CombatAttack): ResultStep | null => (attack.closed ? null : CARD_OF[attack.step])
+/** A maneuver's Strength and the target's resistance are one two-sided card. */
+const MANEUVER_CARD_OF: Readonly<Record<string, ResultStep>> = { defense: 'defense', strength: 'contest', resist: 'contest', grip: 'grip', check: 'check' }
+export const activeCard = (attack: CombatAttack): ResultStep | null => (attack.closed ? null : (isManeuverAttack(attack) ? MANEUVER_CARD_OF : CARD_OF)[attack.step] ?? null)
 
 const SHOWN: Readonly<Record<ResultStep, (attack: CombatAttack) => boolean>> = {
   attack: () => true,
   defense: (attack) => attack.defense !== undefined || attack.step === 'defense',
   catch: (attack) => attack.catchChance != null,
-  location: (attack) => attack.landing != null,
-  wound: (attack) => attack.strength != null || attack.impact != null || attack.step === 'strength',
+  // A takedown's Slam reads no hit location: its own card shows the armor step and the row (R4.3).
+  location: (attack) => attack.landing != null && !isManeuverAttack(attack),
+  wound: (attack) => !isManeuverAttack(attack) && (attack.strength != null || attack.impact != null || attack.step === 'strength'),
   check: (attack) => attack.row?.check != null,
+  contest: (attack) => isManeuverAttack(attack) && (attack.maneuver?.attacker != null || attack.step === 'strength' || attack.step === 'resist'),
+  grip: (attack) => attack.maneuver?.grip != null,
+  // A Tackle's Slam lands once its grip is taken, so its card waits for the grip.
+  slam: (attack) => attack.maneuver?.slam != null && (attack.closed || attack.step !== 'grip'),
 }
 
 /** The cards reached so far: every step that happened or is waiting now. */
@@ -40,16 +55,18 @@ const LATER: Readonly<Record<string, readonly string[]>> = {
   catch: ['the result'],
   location: [STEP_NAMES.wound],
   strength: ['the result'],
+  resist: ['the result'],
+  grip: ['the result'],
   check: ['the result'],
 }
 
 export function stillToCome(attack: CombatAttack): string | null {
-  const later = attack.closed ? undefined : LATER[attack.step]
+  const later = attack.closed ? undefined : attack.step === 'grip' && attack.maneuver?.slam ? [STEP_NAMES.slam, 'the result'] : LATER[attack.step]
   return later ? `Still to come: ${later.join(', ')}` : null
 }
 
 const PROGRESS_NAMES: Readonly<Record<ResultStep, string>> = {
-  attack: 'Attack', defense: 'Defense', catch: 'Catch', location: 'Location', wound: 'Wound', check: 'Check',
+  attack: 'Attack', defense: 'Defense', catch: 'Catch', location: 'Location', wound: 'Wound', contest: 'Strength', grip: 'Hold', slam: 'Slam', check: 'Check',
 }
 
 /** Progress follows the same reached steps as the cards, including a catch or table check only when needed, and ends at Results. */
@@ -64,7 +81,7 @@ const pad = (value: number): string => String(value).padStart(2, '0')
 
 /** Named wound tables; the rest read as their key. */
 const TABLE_NAMES: Readonly<Record<string, string>> = {
-  dodgeball: 'Dodgeball', thrown: 'Thrown Objects', cutting: 'Cutting', piercing: 'Piercing', blunt: 'Blunt', fisticuffs: 'Fisticuffs', gunshot: 'Gunshot',
+  dodgeball: 'Dodgeball', thrown: 'Thrown Objects', cutting: 'Cutting', piercing: 'Piercing', blunt: 'Blunt', fisticuffs: 'Fisticuffs', gunshot: 'Gunshot', slam: 'Slam / Takedown',
 }
 export const tableName = (table: string): string => TABLE_NAMES[table] ?? table
 
@@ -82,15 +99,27 @@ export function impactChips(impact: CombatImpact, strengthRoll: number | null): 
 }
 
 
-export const defenseVerdict = (defense: CombatDefenseRoll): string =>
-  (defense.success ? `Defense holds. It takes off ${Math.floor(defense.roll / 10)} + 1 = ${defense.removes}.` : 'Defense fails. It takes off nothing.')
+export const defenseVerdict = (defense: CombatDefenseRoll): string => {
+  if (!defense.success) return 'Defense fails. It takes off nothing.'
+  // An NPC's maneuver Defense keeps its die with the GM: the table sees only what it took off.
+  return isHidden(defense) ? `Defense holds. It takes off ${defense.removes}.` : `Defense holds. It takes off ${Math.floor(defense.roll / 10)} + 1 = ${defense.removes}.`
+}
+
+/** A roll the GM keeps: the table's copy names a secret and has no die. */
+export const isHidden = (rolled: { secret?: string; roll?: number } | null | undefined): boolean =>
+  Boolean(rolled?.secret) && rolled?.roll === undefined
 
 /** "Down to 0." or "Below 0." once a successful Defense stops the hit; nothing while it still lands. */
 export function stopWords(attack: CombatAttack): { title: string; text: string } | null {
   const net = attack.net!
   if (net > 0) return null
+  return { title: net === 0 ? 'Down to 0.' : 'Below 0.', text: isManeuverAttack(attack) ? 'Stopped before Strength: neither side rolls it.' : dodgedWords(attack, net) }
+}
+
+/** "The throw is dodged. That is 2 below 0." */
+function dodgedWords(attack: CombatAttack, net: number): string {
   const what = isThrow(attack.frozen!) ? 'throw' : 'attack'
-  return { title: net === 0 ? 'Down to 0.' : 'Below 0.', text: `The ${what} is dodged.${net < 0 ? ` That is ${-net} below 0.` : ''}` }
+  return `The ${what} is dodged.${net < 0 ? ` That is ${-net} below 0.` : ''}`
 }
 
 /** The catch's item, its own chance, and how far below 0 Defense took the quality. */
@@ -138,6 +167,29 @@ export function woundBox(attack: CombatAttack, target: string): WoundBoxWords {
   return plainBox(head, null, `The GM records this wound on ${target}'s sheet. Nothing was changed automatically.`)
 }
 
+/** The Slam's armor step: raw Impact − the zone's Blunt armor = the adjusted number, never below 1 (R4.3, R6.2). */
+export function slamChips(slam: CombatSlam): { term: string; value: string; op: string; cls: string }[] {
+  return [
+    { term: 'Impact', value: String(slam.impact), op: '', cls: '' },
+    { term: `${slam.zone === 'head' ? 'Head' : 'Torso'} armor`, value: String(slam.armor), op: '−', cls: 'armor' },
+    { term: slam.impact - slam.armor < 1 ? 'Slam (never below 1)' : 'Slam', value: String(slam.adjusted), op: '=', cls: 'on' },
+  ]
+}
+
+/** Why the Slam read that zone's armor: the head from raw Impact 7, the torso below. Blunt armor only. */
+export const slamZoneWhy = (slam: CombatSlam): string =>
+  (slam.zone === 'head' ? `Impact ${slam.impact} is 7 or more: the head's Blunt armor counts.` : `Impact ${slam.impact} is under 7: the torso's Blunt armor counts.`)
+
+/** The Slam row's box: its row, severity and Trauma, then the table's own words. */
+export function slamBox(attack: CombatAttack): WoundBoxWords {
+  const slam = attack.maneuver!.slam!
+  const row = attack.row!
+  return {
+    head: `Slam / Takedown · ${slam.row}`, tag: null,
+    severity: { cls: SEVERITY_CLASSES[row.severity], name: row.severity }, trauma: `Trauma ${row.trauma ? `+${row.trauma}` : '0'}`, title: `${row.name}.`, body: row.text,
+  }
+}
+
 /** "Success. 12 is at or under 30.", saying which die was kept under Advantage or Disadvantage. */
 export function checkVerdict(rolled: NonNullable<CombatAttack['check']>): string {
   const kept = rolled.dice.length > 1 ? ` ${lubecAdvantageName(rolled.advantage)} kept ${pad(rolled.result)} of ${rolled.dice.map(pad).join(' and ')}.` : ''
@@ -149,3 +201,32 @@ export function checkAsk(check: NonNullable<NonNullable<CombatAttack['row']>['ch
   const mode = check.advantage === 'normal' ? '' : ` at ${lubecAdvantageName(check.advantage)}`
   return `${check.against} ${check.kind === 'save' ? 'Save' : 'Check'}${mode}: at or under ${check.against}`
 }
+
+/** A side of the Strength contest as the card heads it: what it added, or what it took off. */
+export function contestTitle(side: 'attacker' | 'target', rolled: CombatContestSide | null | undefined, idle = false): string {
+  if (idle) return 'Cannot resist: adds nothing'
+  if (!rolled) return side === 'attacker' ? 'Strength roll' : 'Strength to resist'
+  return side === 'attacker' ? strengthAdds(rolled.contribution) : resistanceTakes(rolled.contribution)
+}
+
+const strengthAdds = (contribution: number): string => (contribution ? `Strength roll: adds ${signed(contribution)}` : 'Strength roll: adds nothing')
+const resistanceTakes = (contribution: number): string => (contribution ? `Resistance: takes off ${contribution}` : 'Resistance: takes off nothing')
+
+/** The comparison, as the table may read it: Quality left + Strength − resistance = Impact, and what Impact 1 or more needs. */
+export function contestChips(attack: CombatAttack, attacker: string, target: string): Chip[] {
+  const contest = attack.maneuver ?? {}
+  return [{ term: 'Quality left', value: String(attack.net), op: '', cls: '' }, ...strengthChip(contest, attacker), ...resistanceChip(contest, target), ...impactChip(contest)]
+}
+
+type Chip = { term: string; value: string; op: string; cls: string }
+
+const strengthChip = (contest: CombatManeuver, attacker: string): Chip[] =>
+  (contest.attacker ? [{ term: `${attacker}'s Strength`, value: signed(contest.attacker.contribution), op: '+', cls: '' }] : [])
+
+/** The target's resistance; one who cannot resist takes off 0. */
+function resistanceChip(contest: CombatManeuver, target: string): Chip[] {
+  if (!contest.target && !contest.targetIdle) return []
+  return [{ term: `${target}'s resistance`, value: String(contest.target?.contribution ?? 0), op: '−', cls: 'armor' }]
+}
+
+const impactChip = (contest: CombatManeuver): Chip[] => (contest.impact != null ? [{ term: 'Impact', value: String(contest.impact), op: '=', cls: 'on' }] : [])

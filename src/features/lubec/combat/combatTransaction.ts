@@ -31,12 +31,19 @@ function refusal(error: unknown): CombatOutcome {
   return { ok: false, reason: error.message }
 }
 
+/** A command's receipt: the table's, or for the GM also the GM's own, where a command that rolled an NPC's private numbers keeps it. */
+async function readReceipt(db: Firestore, tx: Transaction, command: CombatCommand, gm: boolean) {
+  const shared = await tx.get(combatRef(db, command, 'combats', command.envelope.fightId, 'commands', command.envelope.id))
+  if (shared.exists() || !gm) return shared
+  return tx.get(combatRef(db, command, 'combats', command.envelope.fightId, 'gmReceipts', command.envelope.id))
+}
+
 async function applyCommand(db: Firestore, tx: Transaction, command: CombatCommand, options: CombatTransactionOptions, attempted: AttemptedSheetRevision[]): Promise<CombatOutcome> {
-  const receipt = await tx.get(combatRef(db, command, 'combats', command.envelope.fightId, 'commands', command.envelope.id))
+  const authority = await readCombatAuthority(db, tx, command, options.userId)
+  const receipt = await readReceipt(db, tx, command, authority.isGm)
   if (receipt.exists()) {
     return replay(command, receipt.data() as { command: unknown; outcome: CombatOutcome })
   }
-  const authority = await readCombatAuthority(db, tx, command, options.userId)
   const records = await readCombatRecords(db, tx, command, authority)
   const entropy = combatEntropy(command)
   let plan: CombatPlan
@@ -49,7 +56,7 @@ async function applyCommand(db: Firestore, tx: Transaction, command: CombatComma
   const sheets = await prepareCombatSheets(db, command, plan, records.raws)
   attempted.push(...sheets.flatMap((entry) => entry.mutation ? [{ ref: entry.sheetRef, nextRevision: entry.mutation.receipt.outcome.revision }] : []))
   writeCombatSheets(tx, sheets)
-  return writeCombatPlan(db, tx, command, plan, entropy)
+  return writeCombatPlan(db, tx, command, plan, entropy, { authority, secrets: records.secrets })
 }
 
 const dueWounds = (outcome: CombatOutcome) => !outcome.ok && outcome.reason === 'Wounds must be delivered before combat can end.'

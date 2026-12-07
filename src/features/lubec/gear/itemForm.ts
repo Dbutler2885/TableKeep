@@ -3,6 +3,7 @@
 // Pure: the fields in, the next fields or the draft out. Numbers are kept as
 // typed, so a half-typed field never jumps; the draft reads them as B does.
 
+import { lubecWeaponReach } from '../../ruleSets/lubec/gear/weaponAttacks'
 import { newThrowableFields, throwableFieldsOf, throwableDraft } from './throwableFields'
 import type { LubecRangeFields } from './throwableFields'
 import { lubecUneditedFields } from '../../ruleSets/lubec/gear/addItem'
@@ -88,7 +89,7 @@ const armorFields = (x: Partial<LubecItem>) => Object.fromEntries(WOUND_KINDS.ma
 const weaponFields = (f: LubecItemFields, x: Partial<LubecItem>): Partial<LubecItemFields> => ({
   ...throwableFieldsOf(x),
   mode: x.mode ?? 'melee', impact: text(x.impact, f.impact), table: textOr(x.table, f.table), wounds: woundsOf(x),
-  reach: x.reach === 'short' ? 'short' : 'long', minStrength: text(x.minStrength, ''), hands: x.hands === 2 ? 2 : 1,
+  reach: lubecWeaponReach(x) === 'short' ? 'short' : 'long', minStrength: text(x.minStrength, ''), hands: x.hands === 2 ? 2 : 1,
   wCapacity: text(x.capacity, f.wCapacity), wLoaded: text(x.loaded, '0'), wTakes: textOr(x.takes, ''),
 })
 
@@ -183,7 +184,7 @@ function weaponDraft(f: LubecItemFields): Partial<LubecItem> {
   if (f.mode === 'melee') return { ...base, reach: f.reach, ...throwableDraft(f) }
   if (f.mode === 'thrown') return { ...base, ...throwableDraft(f) }
   const capacity = atLeastOne(f.wCapacity)
-  return { ...base, ...throwableDraft(f), capacity, loaded: between(whole(f.wLoaded), 0, capacity), ...(f.wTakes ? { takes: f.wTakes } : {}) }
+  return { ...base, reach: f.reach, ...throwableDraft(f), capacity, loaded: between(whole(f.wLoaded), 0, capacity), ...(f.wTakes ? { takes: f.wTakes } : {}) }
 }
 
 const armorDraft = (f: LubecItemFields): Partial<LubecItem> => ({

@@ -16,4 +16,7 @@
   .shell-root[data-theme="lubec"] .attack-matchup { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .shell-root[data-theme="lubec"] .attack-matchup .matchup-fighter { min-height: 5rem; }
   .shell-root[data-theme="lubec"] .attack-matchup .matchup-direction { width: 2rem; justify-self: center; font-size: 1.8rem; transform: rotate(90deg); }
+  /* The one-line pairing keeps its two boxes side by side; each stacks its label over the name, which gets the box's width. */
+  .shell-root[data-theme="lubec"] .attack-matchup.compact .matchup-fighter { flex-direction: column; align-items: flex-start; gap: .1rem; }
+  .shell-root[data-theme="lubec"] .attack-matchup.compact strong { max-width: 100%; }
 }

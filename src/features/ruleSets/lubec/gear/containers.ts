@@ -98,13 +98,14 @@ const fieldsWithout = (item: Record<string, unknown>, keys: readonly string[]) =
 
 const sameValue = (a: unknown, b: unknown) => (a ?? null) === (b ?? null)
 
-const isWhereSeen = (from: LubecDropFrom, seen: LubecSeenPlace | undefined): boolean =>
+/** Whether a thing is still where the player saw it; a move of a thing that has moved since is stale. */
+export const lubecIsWhereSeen = (from: LubecDropFrom, seen: LubecSeenPlace | undefined): boolean =>
   seen !== undefined && from.carrier === seen.carrier && sameValue(from.pocket, seen.pocket) && sameValue(from.slot, seen.slot)
 
 function takeOutOfGear(record: GearRecord, move: LubecMove): Taken | null {
   const gear = gearOf(record)
   const plan = gear && lubecDropPlan(gear, move.itemId)
-  if (!gear || !plan || !isWhereSeen(plan.from, move.seen)) return null
+  if (!gear || !plan || !lubecIsWhereSeen(plan.from, move.seen)) return null
   const item = gear.items.find((i) => i.id === move.itemId) as LubecItem
   return { item, unplaced: plan.item, droppedFrom: plan.droppedFrom, rest: withGear(record, plan.gear) }
 }

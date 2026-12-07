@@ -12,6 +12,7 @@ import { armorVs, WOUND_KINDS } from '../gear/itemLabels'
 import { lubecCharacterName } from '../lubecNames'
 import { lubecNpcSheetRecord, type LubecNpcIdentity } from '../lubecNpcSheetRecord'
 import type { LubecArmorNumbers, LubecNpcFightSummary } from './lubecNpcFightSummary'
+import type { LubecAttackChoice } from '../../ruleSets/lubec/gear/weaponAttacks'
 import { lubecHandLimits, type LubecHandLimits } from '../../ruleSets/lubec/handLimits'
 
 /** Someone in a fight: a player's character, or an NPC on a map token. */
@@ -29,7 +30,17 @@ export type LubecFightRequest = {
   attackId?: string
   /** The Combat tab says when the target is on the ground, which lets anyone kick. */
   targetDown?: boolean
+  /** The Combat tab's reason an attack cannot be made from where the fighters are, or null when it can. */
+  refuseAttack?: LubecAttackRefusal
+  /** The Combat tab's reading of the attacker's hands, with any hold's occupation; otherwise the sheet's own. */
+  hands?: LubecHandLimits
 }
+
+/** Why an attack use is closed: the whole sentence, and a few words for a weapon card. */
+export type LubecRefusal = { words: string; brief: string }
+
+/** Why an attack use, of the weapon with this id when it has one, is not open to this attacker against this target now, or null when it is. */
+export type LubecAttackRefusal = (attack: LubecAttackChoice, weaponItemId?: string | null) => LubecRefusal | null
 
 export type LubecFightHost = {
   open: (request: LubecFightRequest) => void
@@ -38,6 +49,9 @@ export type LubecFightHost = {
 
 /** Fisticuffs is not an item, so it has this id where a weapon's would be. */
 export const LUBEC_FISTICUFFS_ID = 'fisticuffs'
+
+/** Maneuvers (Disarm) are no item either: they stand where a weapon's id would, as Fisticuffs does. */
+export const LUBEC_MANEUVER_ID = 'maneuver'
 
 /** A combatant's name, portrait and token. */
 export type LubecCombatantFace = Pick<LubecNpcIdentity, 'portraitFocusX' | 'portraitFocusY' | 'tokenIcon'> & { name: string; portraitUrl: string | null; condition?: LubecCondition }
@@ -66,6 +80,9 @@ export const lubecCombatantGear = (c: LubecCombatant): LubecGear => lubecCombata
 /** The hands a combatant can use, from their sheet's active cards; both, without a sheet to read. */
 export const lubecCombatantHands = (c: LubecCombatant): LubecHandLimits => lubecHandLimits(lubecCombatantRecord(c)?.lubec.effects ?? [])
 
+/** The hands the request's attacker can use: the host's reading when it gives one. */
+export const lubecRequestHands = (request: Pick<LubecFightRequest, 'attacker' | 'hands'>): LubecHandLimits => request.hands ?? lubecCombatantHands(request.attacker)
+
 /** A combatant's Strength and Handle; holes without a sheet to read. */
 export function lubecCombatantWielder(c: LubecCombatant): LubecWielder {
   const record = lubecCombatantRecord(c)
@@ -77,6 +94,12 @@ export function lubecCombatantFightingTraining(c: LubecCombatant): boolean {
   const skills = lubecCombatantRecord(c)?.lubec.skills
   if (!skills) return false
   return [skills.free, ...skills.picked].some((name) => name === 'Scrapping' || name === 'Boxing')
+}
+
+/** The uses of this weapon the Combat tab leaves open, and the first reason one was closed. */
+export function lubecOpenAttacks(request: Pick<LubecFightRequest, 'refuseAttack'>, attacks: readonly LubecAttackChoice[], weaponItemId?: string | null): { open: LubecAttackChoice[]; refused: LubecRefusal | null } {
+  const reasons = attacks.map((attack) => request.refuseAttack?.(attack, weaponItemId) ?? null)
+  return { open: attacks.filter((_, index) => reasons[index] === null), refused: reasons.find((reason) => reason !== null) ?? null }
 }
 
 /** Kick takes a fighting skill, or a target on the ground. */

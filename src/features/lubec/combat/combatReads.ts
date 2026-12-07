@@ -4,7 +4,8 @@ import { parseLubecGmItem } from '../../ruleSets/lubec/gear/gmItem'
 import { readSheetRevision } from '../../character/characterStore/sheetIntention'
 import { combatSheetCollection, combatSheetRecord } from './combatSheetRecord'
 import { combatantKey } from './engine/inputs'
-import type { CombatAuthority, CombatCommand, Combatant, CombatantSelection, CombatFight, CombatRecords, CombatSheet, FloorSelection, StartPayload } from './engine/types'
+import { revealCombatState } from './engine/privacy'
+import type { CombatAuthority, CombatCommand, Combatant, CombatantSelection, CombatFight, CombatRecords, CombatSecrets, CombatSheet, FloorSelection, StartPayload } from './engine/types'
 
 export const combatRef = (db: Firestore, command: CombatCommand, ...segments: string[]) => campaignDocRef(db, command.envelope, ...segments)
 
@@ -77,8 +78,13 @@ const SHEET_DEPENDENCIES: Readonly<Record<string, SheetDependency>> = {
   roll: actorSheet,
   split: actorSheet,
   defend: actorSheet,
+  // GC4's Body Save reads Bottom's own sheet, as any landing Save does.
+  chokeSave: actorSheet,
   catch: actorSheet,
   strength: actorSheet,
+  resist: actorSheet,
+  grip: actorSheet,
+  chokeMode: actorSheet,
   check: actorSheet,
   initiative: actorSheet,
   npcInitiative: (_command, fight, authority) => gmOnly(authority, npcSelections(fight)),
@@ -88,6 +94,10 @@ const SHEET_DEPENDENCIES: Readonly<Record<string, SheetDependency>> = {
   declare: actorSheet,
   pass: actorSheet,
   floorPickup: actorSheet,
+  drop: actorSheet,
+  // The GM's starting hold reads the holder's hands.
+  startHold: (command, fight, authority) => gmOnly(authority, selectionsOf((fight?.state.combatants ?? []).filter((entry) => entry.key === command.payload.holderKey))),
+  adjustHold: (command, fight, authority) => gmOnly(authority, selectionsOf((fight?.state.combatants ?? []).filter((entry) => fight?.state.pairs?.some((pair) => pair.id === command.payload.pairId && pair.holderKey === entry.key)))),
   return: (command, fight, authority) => gmOnly(authority, selectionsOf((fight?.state.combatants ?? []).filter((entry) => entry.key === command.payload.combatantKey))),
 }
 
@@ -102,13 +112,23 @@ async function readItem(db: Firestore, tx: Transaction, command: CombatCommand, 
 
 const activeId = (raw: Record<string, unknown> = {}) => (raw.activeFightId ?? null) as string | null
 
-export type CombatReadRecords = CombatRecords & { raws: Map<string, Record<string, unknown>> }
+/** The GM's secrets are read only in the GM's own transactions; null for a player, whose reads never reach them. */
+export type CombatReadRecords = CombatRecords & { raws: Map<string, Record<string, unknown>>; secrets: CombatSecrets | null }
+
+async function readSecrets(db: Firestore, tx: Transaction, command: CombatCommand, authority: CombatAuthority, fight: CombatFight | undefined): Promise<CombatSecrets | null> {
+  if (!authority.isGm || !fight) return null
+  const snap = await tx.get(combatRef(db, command, 'combats', command.envelope.fightId, 'gmState', 'current'))
+  return snap.exists() ? { entries: (snap.data().entries ?? {}) as Record<string, unknown> } : { entries: {} }
+}
 
 const readSheets = (sheets: (ReadSheet | null)[]) => sheets.filter((sheet): sheet is ReadSheet => sheet !== null)
 
 export async function readCombatRecords(db: Firestore, tx: Transaction, command: CombatCommand, authority: CombatAuthority): Promise<CombatReadRecords> {
   const control = await tx.get(combatRef(db, command, 'combatControl', 'current'))
-  const fight = (await tx.get(combatRef(db, command, 'combats', command.envelope.fightId))).data() as CombatFight | undefined
+  const shared = (await tx.get(combatRef(db, command, 'combats', command.envelope.fightId))).data() as CombatFight | undefined
+  const secrets = await readSecrets(db, tx, command, authority, shared)
+  // The GM plans on the full state; a player on the shared one, which holds nothing a player's command needs hidden.
+  const fight = shared && secrets ? { ...shared, state: revealCombatState(shared.state, secrets) } : shared
   const selections = sheetDependencies(command, fight ?? null, authority)
   const sheets = readSheets(await Promise.all(selections.map((selection) => readableSheet(db, tx, command, selection))))
   const itemIds = authority.isGm ? itemDependencies(command, fight ?? null) : []
@@ -118,5 +138,6 @@ export async function readCombatRecords(db: Firestore, tx: Transaction, command:
     sheets: sheets.map((sheet) => sheet.record),
     raws: new Map(sheets.map((sheet) => [combatantKey(sheet.record), sheet.raw])),
     items: new Map(items.filter((item) => item !== null)),
+    secrets,
   }
 }

@@ -1,41 +1,18 @@
 import { downCards } from '../engine/down'
 import { useState } from 'react'
-import type { Combatant, CombatMovement, CombatState } from '../engine/types'
-import type { MovementPick } from './attackCommands'
-import { combatFloorRows } from './combatFloorRows'
+import type { Combatant, CombatState } from '../engine/types'
+import { movementValue, npcOptions, npcPick, pickupClashes, playerBadge, type NpcOption } from './gmMovementModel'
 import { PhaseStepper } from './CombatMiddles'
 import { CombatWindow } from './CombatParts'
 import { CombatRefusal } from './CombatParts'
 import { useCombatRun, type CombatRun } from './useCombatRun'
-import { MOVEMENT_NAMES, movementSheetOf } from './movementModel'
+import { movementSheetOf } from './movementModel'
 import { MovementFloor, MoveWindow, type MovementProps } from './MovementParts'
 import { combatMovementLimits } from '../engine/inputModifiers'
-import { LUBEC_FREE_MOVEMENT, type LubecMovementLimits } from '../../../ruleSets/lubec/movementLimits'
+import { LUBEC_FREE_MOVEMENT } from '../../../ruleSets/lubec/movementLimits'
 
-const PICKUP = 'pickup:'
-
-/** The GM's choices for an NPC: Pick up names its Floor row when there is more than one; a card that forbids Run or Evasive takes it off the list. */
-function npcOptions(state: CombatState, down = false, limits: LubecMovementLimits = LUBEC_FREE_MOVEMENT): (readonly [string, string])[] {
-  const rows = combatFloorRows(state.floor)
-  const pickups = rows.map((row) => [`${PICKUP}${row.recordIds[0]}`, rows.length === 1 ? 'Pick up' : `Pick up: ${row.item.name}`] as const)
-  if (down) return [['stay', 'Stay down (no attack)'], ['stand', 'Stand'], ...pickups, ['leave', MOVEMENT_NAMES.leave]]
-  const moving = (['run', 'evade'] as const).filter((choice) => !limits[choice]).map((choice) => [choice, MOVEMENT_NAMES[choice]] as const)
-  return [['stay', MOVEMENT_NAMES.stay], ...moving, ...pickups, ['leave', MOVEMENT_NAMES.leave]]
-}
-
-const npcPick = (value: string): MovementPick =>
-  (value.startsWith(PICKUP) ? { choice: 'pickup', pickup: { itemId: value.slice(PICKUP.length), qty: 1 } } : { choice: value as MovementPick['choice'], pickup: null })
-
-const movementValue = (movement: CombatMovement): string => (movement.pickup ? `${PICKUP}${movement.pickup.itemId}` : movement.choice)
-
-/** What the GM sees of a player's choice: all of it, once it is in. */
-function playerBadge(movement: CombatMovement | null | undefined): readonly [string, string] {
-  if (!movement) return ['Choosing...', 'gray']
-  return [movement.leave === 'asked' ? 'Leave the fight (needs you)' : MOVEMENT_NAMES[movement.choice], 'pine']
-}
-
-function PlayerRow({ combatant, onActFor }: { combatant: Combatant; onActFor: (key: string) => void }) {
-  const [words, tone] = playerBadge(combatant.movement)
+function PlayerRow({ state, combatant, onActFor }: { state: CombatState; combatant: Combatant; onActFor: (key: string) => void }) {
+  const [words, tone] = playerBadge(state, combatant.movement)
   return (
     <li>
       <span className="row-line" title={combatant.name}>{combatant.name}</span>
@@ -45,7 +22,7 @@ function PlayerRow({ combatant, onActFor }: { combatant: Combatant; onActFor: (k
   )
 }
 
-type NpcRowProps = { combatant: Combatant; options: (readonly [string, string])[]; value: string; onChoose: (value: string) => void }
+type NpcRowProps = { combatant: Combatant; options: NpcOption[]; value: string; onChoose: (value: string) => void }
 
 function NpcRow({ combatant, options, value, onChoose }: NpcRowProps) {
   const shown = combatant.movement ? movementValue(combatant.movement) : value
@@ -53,10 +30,16 @@ function NpcRow({ combatant, options, value, onChoose }: NpcRowProps) {
     <li>
       <span className="row-line" title={combatant.name}>{combatant.name}</span>
       <select aria-label={`${combatant.name} movement`} value={shown} disabled={Boolean(combatant.movement)} onChange={(event) => onChoose(event.target.value)}>
-        {options.map(([option, label]) => <option key={option} value={option}>{label}</option>)}
+        {options.map((option) => <option key={option.value} value={option.value} disabled={Boolean(option.blocked)} title={option.blocked}>{option.label}</option>)}
       </select>
     </li>
   )
+}
+
+/** Two fighters reaching for one thing, told apart before anyone confirms: who is faster and gets it. */
+function PickupClashes({ state, choices }: { state: CombatState; choices: Record<string, string> }) {
+  const clashes = pickupClashes(state, choices)
+  return clashes.length ? <div className="pickup-clashes">{clashes.map((words) => <p key={words} className="note">{words}</p>)}</div> : null
 }
 
 function OutRow({ combatant }: { combatant: Combatant }) {
@@ -80,14 +63,9 @@ function LeaveAsk({ combatant, run, onAnswer }: LeaveProps) {
 
 type RowsProps = { roster: MovementProps['roster']; state: CombatState; choices: Record<string, string>; onChoose: (key: string, value: string) => void; onActFor: (key: string) => void }
 
-function MovementRows({ roster, state, choices, onChoose, onActFor }: RowsProps) {
-  const row = (combatant: Combatant) => {
-    if (combatant.outReason !== null) return <OutRow key={combatant.key} combatant={combatant} />
-    if (combatant.kind === 'character') return <PlayerRow key={combatant.key} combatant={combatant} onActFor={onActFor} />
-    const sheet = movementSheetOf(combatant, roster)
-    const options = npcOptions(state, Boolean(sheet && downCards(sheet, null).length), sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT)
-    return <NpcRow key={combatant.key} combatant={combatant} options={options} value={choices[combatant.key] ?? 'stay'} onChoose={(value) => onChoose(combatant.key, value)} />
-  }
+function MovementRows(props: RowsProps) {
+  const { state } = props
+  const row = (combatant: Combatant) => <MovementRow key={combatant.key} {...props} combatant={combatant} />
   const npcs = state.combatants.filter((entry) => entry.kind === 'npc')
   const players = state.combatants.filter((entry) => entry.kind !== 'npc')
   return (
@@ -97,6 +75,18 @@ function MovementRows({ roster, state, choices, onChoose, onActFor }: RowsProps)
     </div>
   )
 }
+
+function MovementRow({ roster, state, choices, onChoose, onActFor, combatant }: RowsProps & { combatant: Combatant }) {
+  if (combatant.outReason !== null) return <OutRow combatant={combatant} />
+  if (combatant.kind === 'character') return <PlayerRow state={state} combatant={combatant} onActFor={onActFor} />
+  const sheet = movementSheetOf(combatant, roster)
+  const options = npcOptions({ state, key: combatant.key, sheet, down: npcDown(combatant, sheet), limits: sheet ? combatMovementLimits(sheet, null) : LUBEC_FREE_MOVEMENT })
+  return <NpcRow combatant={combatant} options={options} value={choices[combatant.key] ?? 'stay'} onChoose={(value) => onChoose(combatant.key, value)} />
+}
+
+/** An NPC is down when the fight grounded them or their sheet carries a Down card. */
+const npcDown = (combatant: Combatant, sheet: ReturnType<typeof movementSheetOf>): boolean =>
+  combatant.grounded === true || Boolean(sheet && downCards(sheet, null).length)
 
 const choosingNpcs = (state: CombatState): Combatant[] => state.combatants.filter((entry) => entry.kind === 'npc' && entry.outReason === null && !entry.movement)
 
@@ -115,6 +105,7 @@ function GmMovementList({ state, commands, onActFor, roster, choices, setChoices
     <CombatWindow title="Movement" stepper={<PhaseStepper state={state} />} foot={<GmFoot state={state} run={run} onConfirm={confirmNpcs} />}>
       <CombatRefusal refusal={run.refusal} />
       <MovementRows roster={roster} state={state} choices={choices} onChoose={(key, value) => setChoices({ ...choices, [key]: value })} onActFor={onActFor} />
+      <PickupClashes state={state} choices={choices} />
       <div className="leave-asks">{asking.map((combatant) => <LeaveAsk key={combatant.key} combatant={combatant} run={run} onAnswer={(confirm) => run.run(() => commands.answerLeave(combatant.key, confirm))} />)}</div>
       <MovementFloor state={state} />
     </CombatWindow>

@@ -30,7 +30,7 @@ export type CombatMovement = { choice: CombatMovementChoice; pickup: CombatPicku
 export type CombatDefenseLine = { against: string; amount: number }
 /**
  * What a combatant declared this round, frozen from the canonical sheet it was read from.
- * A runner's declaration is empty: no attack and no Defense. Full Defense has no attack and one line over the whole pool.
+ * A runner's or an evader's declaration is empty: no attack and no Defense. Full Defense has no attack and one line over the whole pool.
  */
 export type CombatDeclaration = {
   ran: boolean
@@ -48,7 +48,11 @@ export type CombatDeclaration = {
   repaired?: boolean
   /** A wound took this round's Action Stage: no attack and no Defense. */
   lost?: true
+  /** Evasive Movement spent this round's Action: no attack and no Defense, and nothing to declare. */
+  evaded?: true
   unconscious?: true
+  /** An NPC's maneuver numbers are the GM's: the shared copy names the secret that holds them. */
+  secret?: string
 }
 export type Combatant = CombatantSelection & {
   /** Public eligibility projection of the sheet's active unconscious cards. */
@@ -57,6 +61,15 @@ export type Combatant = CombatantSelection & {
   condition?: LubecCondition
   /** On the ground (knocked down), published from the sheet's down card; absent when standing. */
   prone?: true
+  /**
+   * On the ground by a hold rather than a card: Top, who went down with Bottom (R4.1, R4.4). Stand and the fight's end
+   * clear it; the pair ending does not.
+   */
+  grounded?: true
+  /** What is in their hands, as anyone at the table can see it: what a Disarm can name. */
+  held?: CombatHeldItem[]
+  /** Hands an injury has taken out of use, published so a hold on that hand ends as the wound lands (R5.2). */
+  handsOut?: CombatHand[]
   key: string
   ownerUserId: string
   name: string
@@ -77,12 +90,48 @@ export type Combatant = CombatantSelection & {
   /** The GM returned this choice; the same combatant must choose again. */
   declarationRejected?: boolean
 }
+/** A hand by side. */
+export type CombatHand = 'left' | 'right'
+/** The kind of hold a pair is: a standing Clinch, or a Ground Fight. */
+export type CombatPairKind = 'clinch' | 'ground'
+/**
+ * One active hold (R4.1): directed, one-to-one and fight-local. The holder (Clinch Holder, Ground Top) holds the
+ * held (Clinch Held, Ground Bottom) at a positive Hold Level, read on its table as one row; the row's hand and arm
+ * effects are stored as the concrete hands the hold takes and the arms it pins, so a step within the same row keeps them.
+ */
+export type CombatPair = {
+  id: string
+  kind: CombatPairKind
+  holderKey: string
+  heldKey: string
+  level: number
+  /** The row's stable id: C1, C2a, C2b, C3 or C4 for a Clinch. */
+  row: string
+  /** The holder's hands the hold occupies. */
+  holderHands: CombatHand[]
+  /** The held fighter's arms the hold pins: unusable, with anything in them kept in hand. */
+  pinned: CombatHand[]
+  /**
+   * A Ground choke's countdown (the spec's choke countdown): rolled d4 when the choke started in `started`, due at the
+   * end of round `due` while the same choke is kept on. Absent when no choke is on. `landed` is the round GC3 landed in,
+   * `escalated` the round GC4 did, which it does once.
+   */
+  choke?: CombatChoke | null
+}
+export type CombatChoke = { started: number; due: number; roll: number; landed?: number; escalated?: number }
+
+/** GC4 triggered at the end of `round` on Bottom (`heldKey`): one Body Save, rolled by Bottom's controller, still to come. */
+export type CombatChokeSave = { id: string; heldKey: string; holderKey: string; round: number }
+/** One thing in a combatant's hands, published for the table: a stack keeps its quantity. */
+export type CombatHeldItem = { itemId: string; name: string; qty: number; hands: 'left' | 'right' | 'both' }
 /** What the attacker picked: target, weapon and use, and at most one named Defense line from the same Handle pool. */
 export type CombatAim = {
   targetKey: string
   weaponItemId: string
   attackId: string
   defense: { against: string; amount: number } | null
+  /** Disarm names one held weapon or stack of the target's, by item id. */
+  targetItemId?: string
 }
 /** The numbers frozen when the aim was accepted, with the sheet revision they were read from. */
 export type CombatFrozenAim = {
@@ -94,21 +143,56 @@ export type CombatFrozenAim = {
   total: number
   attack: number
   sourceRevision: number
+  secret?: string
 }
 export type CombatAttackRange = { band: LubecRangeBand; modifier: number }
 /** Under a card-set mode, both dice and why; absent on a single die. */
 export type CombatRollDice = { dice?: number[]; mode?: 'advantage' | 'disadvantage'; because?: string | null }
-export type CombatAttackRoll = { roll: number; attackNumber: number; hit: boolean; critical: boolean; quality: number | null } & CombatRollDice
+export type CombatAttackRoll = { roll: number; attackNumber: number; hit: boolean; critical: boolean; quality: number | null; secret?: string } & CombatRollDice
 /** The defender's grant-local split and its roll: what it kept, rolled under, and took off the quality. */
-export type CombatDefenseRoll = { amount: number; full: boolean; value: number; roll: number; success: boolean; removes: number } & CombatRollDice
+export type CombatDefenseRoll = { amount: number; full: boolean; value: number; roll: number; success: boolean; removes: number; secret?: string } & CombatRollDice
 export type CombatCatchRoll = { chance: number; roll: number; success: boolean }
 /** Where the hit landed (d100 on the start table, d10 for a paired part's side) and where the attacker moved it. */
 export type CombatLanding = { table: string; startRoll: number; sideRoll: number | null; start: string; part: string | null; moved: number }
 export type CombatStrengthRoll = { roll: number; strength: number; success: boolean; bonus: number } & CombatRollDice
 /** Impact built from its parts; the table it is read on and what happens next. */
 export type CombatImpact = { quality: number; base: number; strength: number | null; moved: number; armor: number; total: number; table: string }
+/** One side's Strength roll in a maneuver's contest (Way A): at or under Strength, a success adds its tens digit. */
+export type CombatContestSide = { roll: number; strength: number; success: boolean; contribution: number; secret?: string } & CombatRollDice
+/**
+ * A maneuver past its Handle roll and Defense: the attacker's Strength, then the target's, then what it did.
+ * `impact` is Quality left + attacker's contribution - target's; `result` the table's words for the outcome.
+ */
+export type CombatManeuver = {
+  attacker?: CombatContestSide | null
+  target?: CombatContestSide | null
+  /** The target could not roll (unconscious, Comatose or Dead): they add nothing. */
+  targetIdle?: true
+  impact?: number | null
+  result?: string | null
+  /** What a Disarm knocked loose, exactly as it went to the Floor. */
+  moved?: { itemId: string; name: string; qty: number } | null
+  /** A hold maneuver's Hold Level before and after it, and the row it now reads; `before` is absent for a new hold. */
+  /** The hold before and after; `kind` says which kind of hold an ending was, since the pair itself is gone. */
+  hold?: { before?: number; level: number; row: string | null; kind?: CombatPairKind } | null
+  /** The new or changed hold waits on its holder's grip choice: the rolled level it offers rows up to. */
+  grip?: { level: number; holderKey: string; mode: CombatGripMode; kind?: CombatPairKind } | null
+  /** A Ground Break Free that went below 0: Bottom chooses Escape or Reverse at this level before the next turn (R4.5). */
+  overshoot?: { level: number; reverse: boolean } | null
+  /** A takedown's Slam: the raw Impact, the Blunt armor it lost at one zone, and the row the adjusted number read (R4.3). */
+  slam?: CombatSlam | null
+  /** A failed Tackle that wiped its tackler out: down, unheld (R4.3). */
+  wipeout?: true
+}
+/** A takedown's armor step and Slam row; `side` is S4's d10 for the landing hand, odd left and even right. */
+export type CombatSlam = { impact: number; zone: 'head' | 'torso'; armor: number; adjusted: number; row: string; side: number | null }
+/**
+ * What a grip choice settles: a new hold, a Tighten that changed rows, a hold a Break Free stepped down into a row that
+ * asks something of its holder, or a Reversal from under a Ground hold, where the escaping fighter becomes Top.
+ */
+export type CombatGripMode = 'new' | 'tighten' | 'step' | 'reverse'
 /** How a closed or waiting attack ended, for the outcome banner. */
-export type CombatAttackOutcome = 'miss' | 'dodged' | 'caught' | 'dropped' | 'no-wound' | 'manual' | 'pending-wound' | 'wounded' | 'row-caught' | 'passed' | 'picked-up' | 'interrupted'
+export type CombatAttackOutcome = 'miss' | 'dodged' | 'caught' | 'dropped' | 'no-wound' | 'manual' | 'pending-wound' | 'wounded' | 'row-caught' | 'passed' | 'picked-up' | 'interrupted' | 'stopped' | 'succeeded' | 'failed' | 'released'
 /** The wound table row a hit reached, and the Check or Save it asks the target for. */
 export type CombatWoundRow = {
   group: string
@@ -152,7 +236,7 @@ export type CombatAttack = {
   /** The exact input a pending step waits on; the same attack, step and rolls resume once it is repaired. */
   repair?: string | null
   /** The defender's grant-local split while they choose it, shown to the table before the roll. */
-  defenseSplit?: { amount: number; full: boolean } | null
+  defenseSplit?: { amount: number; full: boolean; secret?: string } | null
   defense?: CombatDefenseRoll | null
   /** Quality left after Defense; the hit's reach. */
   net?: number | null
@@ -182,10 +266,19 @@ export type CombatAttack = {
   woundId?: string | null
   /** A round attack's Results stay on screen until the GM moves the fight on. */
   continued?: boolean
+  /** Top switched the G5 choke on or off at the start of this Action: once a turn (the choke countdown). */
+  chokeSwitched?: true
   /** The target's Evasive Movement, when it took a penalty off this ranged attack. */
   evasion?: CombatEvasion | null
+  /** A maneuver's Strength contest and result, once its Handle roll got through Defense. */
+  maneuver?: CombatManeuver | null
+  /**
+   * Human Shield (R5.1): an outsider's kept miss at a Holder became one hit at Quality 0 on the Held fighter, who is
+   * the attack's target from then on. The roll stays the miss it was.
+   */
+  shield?: { holderKey: string } | null
   /** A declared split that no longer fits its pool, held until its owner chooses a new Defense. */
-  splitRepair?: { combatantKey: string; pool: number; was: number; against: string; attackSpent: boolean } | null
+  splitRepair?: { combatantKey: string; pool: number; was: number; against: string; attackSpent: boolean; secret?: string } | null
 }
 export type CombatState = {
   /** The roll log entries the command that wrote this state rolled; a viewer shows the state once their cards have revealed them. */
@@ -199,6 +292,8 @@ export type CombatState = {
   woundOutbox: CombatWound[]
   woundAcknowledgements: CombatWoundAcknowledgement[]
   pendingActions?: CombatPendingAction[]
+  /** GC4 Body Saves triggered and not yet rolled; the round they wait in cannot end until each is. */
+  chokeSaves?: CombatChokeSave[]
   /** Keys fastest first, set once every initiative is in. */
   order?: string[]
   /** Who has had their attack this round, fastest first. */
@@ -217,6 +312,8 @@ export type CombatState = {
   closing?: boolean
   /** A hit that knocked its target out of striking reach: a reminder on that attacker's next melee aim at them, never a reach rule. */
   outOfReach?: { attackerKey: string; targetKey: string; round: number }[]
+  /** Every active hold. A fighter is in at most one; a fight without the field has none. */
+  pairs?: CombatPair[]
   /** Per combatant, the Movement and Action Stages wounds took, by round, and the latest card's name. */
   lost?: Record<string, { movement: number[]; action: number[]; reason: string; wound?: string }>
 }
@@ -264,6 +361,11 @@ export type CombatRecords = {
   sheets: CombatSheet[]
   items: Map<string, LubecGmItem>
 }
+/**
+ * The GM's half of the fight's state: each NPC maneuver number the shared state leaves out, by the
+ * secret id the shared copy names. Only the GM reads or writes it, so a player's reads never reach it.
+ */
+export type CombatSecrets = { entries: Record<string, unknown> }
 export type CombatAuthority = { userId: string; isGm: boolean }
 export type CombatOutcome =
   | { ok: true; fightId: string; generatedIds: string[]; rolls: { purpose: string; ordinal: number; value: number }[] }

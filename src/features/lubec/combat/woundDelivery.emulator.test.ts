@@ -434,7 +434,8 @@ describe('standing through real rules and command receipts', () => {
     expect((await storedSheet(as(), path)).sheetRevision).toBe(1)
   })
 
-  it('charges failed Stand Stress once and keeps the down card, then closing clears it', async () => {
+  // R8.2: a failed Stand still stands; it costs the Action and Stress once, and End leaves the Stress charged.
+  it('charges failed Stand Stress once and stands anyway, and End keeps the charge', async () => {
     const raw = sheet()
     const down = { id: 'down', name: 'Knocked down', cause: 'Sweep', combatOrigin: { fightId: 'fight', woundId: 'knock', originatingRound: 1, effectiveRound: 1 }, steps: [{ modifiers: [], labels: [], until: 'combat-end', restrictions: [{ kind: 'down' }] }] }
     await seed('characters/hero', { ...raw, lubec: { ...raw.lubec, base: { ...raw.lubec.base, Speed: 0 }, effects: [down] } })
@@ -447,7 +448,7 @@ describe('standing through real rules and command receipts', () => {
     expect(await commitCombatCommand(as('player'), move, settings('player'))).toEqual(result)
     const current = await storedSheet()
     expect(current.lubec.counters.stress).toBe(raw.lubec.counters.stress + 1)
-    expect(current.lubec.effects).toEqual([down])
+    expect(current.lubec.effects).toEqual([])
     expect((await readFight()).state.lost?.['character:hero'].action).toEqual([3])
     expect(await commitCombatCommand(as(), await command('end'), settings())).toMatchObject({ ok: true })
     expect((await storedSheet()).lubec.effects).toEqual([])

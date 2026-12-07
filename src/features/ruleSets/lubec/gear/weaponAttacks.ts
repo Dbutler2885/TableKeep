@@ -1,5 +1,8 @@
 import type { LubecItem, LubecWoundKind } from './gearRecord'
 
+/** A declared melee maneuver: an opposed Strength contest after the ordinary Handle roll and Defense, never a strike. */
+export type LubecManeuverId = 'disarm' | 'clinch' | 'tackle' | 'tripThrow' | 'pinMount' | 'tighten' | 'release' | 'breakFree'
+
 export type LubecAttackChoice = {
   id: string
   name: string
@@ -8,11 +11,13 @@ export type LubecAttackChoice = {
   wound: string
   armor: LubecWoundKind
   str: boolean
-  skill: 'fighting' | 'shooting' | 'throwing'
+  skill: 'fighting' | 'shooting' | 'throwing' | 'grappling'
   melee?: boolean
   ranged?: boolean
   feet?: boolean
   firearm?: boolean
+  /** A maneuver lands no wound and rolls no hit location: its Impact is read by the maneuver itself. */
+  maneuver?: LubecManeuverId
   impact: number
 }
 
@@ -56,9 +61,38 @@ const meleeChoices = (item: LubecItem): LubecAttackChoice[] => [
 
 const MODE_CHOICES = { melee: meleeChoices, thrown: (item: LubecItem) => [thrownChoice(item)], firearm: (item: LubecItem) => [shootChoice(item)] }
 
+/** The maneuvers, in menu order. They take no weapon and no hand: Disarm works with both hands full. */
+const maneuver = (id: LubecManeuverId, name: string): LubecAttackChoice =>
+  ({ id, name, start: '', wound: '', armor: 'blunt', str: true, skill: 'grappling', melee: true, maneuver: id, impact: 0 })
+
+export const LUBEC_MANEUVERS: Readonly<Record<LubecManeuverId, LubecAttackChoice>> = {
+  disarm: maneuver('disarm', 'Disarm'),
+  clinch: maneuver('clinch', 'Clinch'),
+  tackle: maneuver('tackle', 'Tackle'),
+  tripThrow: maneuver('tripThrow', 'Trip / Throw'),
+  pinMount: maneuver('pinMount', 'Pin / Mount'),
+  tighten: maneuver('tighten', 'Tighten'),
+  release: maneuver('release', 'Release'),
+  breakFree: maneuver('breakFree', 'Break Free'),
+}
+
+export const lubecManeuverChoices = (): LubecAttackChoice[] => Object.values(LUBEC_MANEUVERS)
+
 /** Fisticuffs has Punch and Kick; weapons offer their checked uses and, when enabled, one fixed Throw. */
 export function lubecWeaponAttacks(item: LubecItem | null): LubecAttackChoice[] {
   if (!item) return [choice('punch', 0), choice('kick', 0)]
   if (item.kind !== 'weapon') return []
   return MODE_CHOICES[item.mode ?? 'melee'](item)
 }
+
+/**
+ * A weapon's physical reach (R2.2): its recorded reach, or for the game's own .38 revolver and shotgun, which were
+ * stocked before reach was recorded, their approved classification by stock picture. Never inferred from a range band,
+ * a size or a name; null until someone records it.
+ */
+export function lubecWeaponReach(item: Pick<LubecItem, 'reach' | 'art'>): 'short' | 'long' | null {
+  if (item.reach) return item.reach
+  return STOCK_REACH[item.art ?? ''] ?? null
+}
+
+const STOCK_REACH: Readonly<Record<string, 'short' | 'long'>> = { revolver: 'short', shotgun: 'long', bat: 'long', knife: 'short' }

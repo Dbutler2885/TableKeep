@@ -2,13 +2,13 @@ import { sheetPayload } from '../../../character/characterStore/sheetIntentionEd
 import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
 import { lubecHeld, lubecHeldUnusable } from '../../../ruleSets/lubec/gear/held'
 import { lubecHandLimits } from '../../../ruleSets/lubec/handLimits'
-import { LUBEC_FISTICUFFS_ID } from '../../fight/lubecFightRequest'
+import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
 import { lubecFightAttacks, lubecFightFists } from '../../fight/lubecFightWeapons'
 import { combatFightingTraining, clampHandle, type CombatAttackSkill } from '../engine/attackMath'
-import type { CombatAim, CombatAttack, CombatAttackRange, CombatAttackRoll } from '../engine/types'
+import type { CombatAim, CombatAttack, CombatAttackRange, CombatAttackRoll, CombatState } from '../engine/types'
 
 /** What the attacker has picked so far; the window sends it as the aim once it is complete. */
-export type AttackDraft = { targetKey: string | null; weaponItemId: string | null; attackId: string | null; defense: CombatAim['defense'] }
+export type AttackDraft = { targetKey: string | null; weaponItemId: string | null; attackId: string | null; defense: CombatAim['defense']; /** What a Disarm knocks loose. */ targetItemId?: string | null }
 
 /** The first held weapon, else Fisticuffs while it is offered, else nothing. */
 export function defaultWeapon(sheet: LubecCharacterSheet): string | null {
@@ -32,8 +32,29 @@ export function initialDraft(attack: CombatAttack, sheet: LubecCharacterSheet | 
   return { targetKey: opponents[0] ?? null, weaponItemId, attackId: sheet ? defaultAttack(sheet, weaponItemId) : null, defense: null }
 }
 
-export const completeAim = (draft: AttackDraft): CombatAim | null =>
-  (draft.targetKey && draft.weaponItemId && draft.attackId ? draft as CombatAim : null)
+/** A Disarm names what it knocks loose; no other use names an item. */
+const namesItem = (draft: Pick<AttackDraft, 'weaponItemId' | 'attackId'>): boolean => draft.weaponItemId === LUBEC_MANEUVER_ID && draft.attackId === 'disarm'
+
+/** The aim the window sends: a Disarm names what it takes, and nothing else names an item. */
+export function completeAim(draft: AttackDraft): CombatAim | null {
+  const { targetKey, weaponItemId, attackId, defense, targetItemId } = draft
+  if (!targetKey || !weaponItemId || !attackId) return null
+  if (!namesItem(draft)) return { targetKey, weaponItemId, attackId, defense }
+  return targetItemId ? { targetKey, weaponItemId, attackId, defense, targetItemId } : null
+}
+
+/** A Disarm keeps its named item while the target still holds it, else takes the first thing they hold; anything else names none. */
+export function withHeldItem(draft: AttackDraft, state: CombatState): AttackDraft {
+  if (!namesItem(draft)) return withoutItem(draft)
+  const held = heldBy(state, draft.targetKey)
+  const kept = held.some((entry) => entry.itemId === draft.targetItemId)
+  return kept ? draft : { ...draft, targetItemId: held[0]?.itemId ?? null }
+}
+
+/** Anything but a Disarm names no item. */
+const withoutItem = (draft: AttackDraft): AttackDraft => (draft.targetItemId == null ? draft : { ...draft, targetItemId: null })
+
+const heldBy = (state: CombatState, key: string | null) => state.combatants.find((entry) => entry.key === key)?.held ?? []
 
 /** Key order is not part of an aim: Firestore hands maps back sorted. */
 export const sameAim = (a: CombatAim | null | undefined, b: CombatAim | null): boolean =>
@@ -45,10 +66,12 @@ export function withWeapon(draft: AttackDraft, sheet: LubecCharacterSheet, weapo
 }
 
 /** A Defense line moved to `amount` (in tens); 0 removes the line, and it never takes the whole pool. */
-export function withDefense(draft: AttackDraft, amount: number, total: number, against: string): AttackDraft {
+export function withDefense(draft: AttackDraft, amount: number, total: number, against: string | null): AttackDraft {
   const top = Math.floor((total - 1) / 10) * 10
   const tens = Math.max(0, Math.min(top, Math.round(amount / 10) * 10))
-  return { ...draft, defense: tens > 0 ? { against: draft.defense?.against ?? against, amount: tens } : null }
+  // With nobody a line may name, there is no line to move.
+  const named = draft.defense?.against ?? against
+  return { ...draft, defense: tens > 0 && named ? { against: named, amount: tens } : null }
 }
 
 export type AttackSegments = { defense: number; attackFrom: number; attackWidth: number; edge: number; attackNumber: number }

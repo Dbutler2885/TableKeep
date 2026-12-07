@@ -10,6 +10,7 @@ import { requireDue } from './declare'
 import { lubecPartDistances } from './hitLocation'
 import { calledSources, combatRollMode, modeRecord, rollWithMode, successThenHigher, type CombatMode } from './combatModes'
 import { combatInputModifiers } from './inputModifiers'
+import { attackerContest } from './maneuvers'
 import type { CombatLog, CombatRoll } from './combatFeedback'
 import type { CombatAttack, CombatCommand, CombatFight, CombatHandler, CombatPlan, CombatSheet, CombatStrengthRoll } from './types'
 
@@ -77,6 +78,7 @@ const strength: CombatHandler = (command, records, authority, entropy) => {
   const repair = attackRepair(attacker, record)
   if (repair) return repairPlan(fight, attack, attacker, repair)
   requireDue(fight.state, attacker, record!)
+  if (attack.frozen!.choice.maneuver) return attackerContest(fight, attack, record!, command, entropy)
   return strengthPlan(fight, attack, record!, command, entropy)
 }
 

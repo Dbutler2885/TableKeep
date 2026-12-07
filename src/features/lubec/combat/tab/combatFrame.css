@@ -77,6 +77,8 @@
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > :is(.lubec-fight.inpage, .bigwait) { grid-row: 2; }
   /* A finished Sneak Attack's result keeps its row while the grants come back in the one below. */
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > :is(.lubec-fight.inpage, .bigwait) ~ :is(.lubec-fight.inpage, .bigwait) { grid-row: 3; }
+  /* A GC4 Body Save above the phase's window takes only the room it needs; the phase keeps the rest. */
+  .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid:has(> .lubec-fight.choke-save) { grid-template-rows: 2.1rem auto; }
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > .last-outcome .outcome { display: flex; gap: 0.7rem; align-items: baseline; height: 100%; padding: 0 0.7rem; overflow: hidden; }
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > .last-outcome .outcome h4 { flex: none; margin: 0; font-size: 1rem; line-height: 2rem; white-space: nowrap; }
   .shell-root[data-theme="lubec"] .lubec-combat .ct.framed > .mid > .last-outcome .outcome p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -191,9 +193,10 @@
   .shell-root[data-theme="lubec"] .lubec-combat .focus-target .target-layout { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 0.7rem; }
 }
 }
-.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row { flex-wrap: nowrap; }
+/* One line while the question, Full Defense +10 and the pool's sum fit; otherwise the question takes its own line rather than being cut. */
+.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row { flex-wrap: wrap; column-gap: 0.75rem; row-gap: 0.25rem; height: auto; min-height: 2.2rem; }
 .shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row > * { flex: none; }
-.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row .ask { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row .ask { flex: 1 1 auto; min-width: 0; white-space: normal; }
 /* A name that takes two lines still leaves room for the tile's second line. */
 .shell-root[data-theme="lubec"] .lubec-combat .focus-target .trow { padding-top: 0.2rem; padding-bottom: 0.2rem; }
 .shell-root[data-theme="lubec"] .lubec-combat .focus-target .target-name { line-height: 1.02; }
@@ -207,6 +210,8 @@
   /* The question takes its own line above Full Defense and the Handle. */
   .shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row { flex-wrap: wrap; height: auto; }
   .shell-root[data-theme="lubec"] .lubec-combat .declare-top ~ .ask-row .ask { flex: 1 0 100%; white-space: normal; }
+  /* One grant per row, so each name keeps the room its button leaves. */
+  .shell-root[data-theme="lubec"] .lubec-combat .roster.grants { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* A fighter's chips carry the table's wound names, so they take the second line from their Speed and roll (which

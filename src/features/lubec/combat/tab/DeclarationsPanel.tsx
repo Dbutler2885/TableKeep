@@ -2,13 +2,14 @@ import { combatIncapacity, combatSkipsStages } from '../engine/inputs'
 import { StageLossNotice } from './StageLossNotice'
 import type { ReactNode } from 'react'
 import type { Combatant, CombatDeclaration, CombatState } from '../engine/types'
-import { combatantName, type CombatViewer } from './attackWords'
+import { atkWords, combatantName, heldItemName, maneuverVerb, type CombatViewer } from './attackWords'
 import { declarationShort, declarationText, declaredAt, miniParts, slowestFirst, declaredUse, viewerKeys } from './declarationsModel'
 import { CombatPanel } from './CombatParts'
+import { settledEmpty } from '../engine/declare'
 
-/** A runner has no split to show. */
+/** A runner or an evader has no split to show. */
 export function DeclarationMini({ declaration }: { declaration: CombatDeclaration }) {
-  if (declaration.ran || declaration.lost) return null
+  if (settledEmpty(declaration) || declaration.lost) return null
   return <div className="mini">{miniParts(declaration).map((part, index) => <i key={index} className={part.kind} style={{ width: `${part.width}%` }} />)}</div>
 }
 
@@ -24,10 +25,32 @@ function lineWords(state: CombatState, declaration: CombatDeclaration): ReactNod
 export function DeclarationWords({ state, declaration }: { state: CombatState; declaration: CombatDeclaration }) {
   if (declaration.lost) return <>Action + Defense lost</>
   if (declaration.ran) return <><b>Ran</b>: no attack, no Defense</>
+  if (declaration.evaded) return <><b>Evasive</b>: no attack, no Defense</>
   if (declaration.full) return <><b>Full Defense</b>: no attack. {lineWords(state, declaration)}.</>
-  const { frozen, aim } = declaration
-  const lines = declaration.lines.length ? <>; {lineWords(state, declaration)}</> : null
-  return <>{declaredUse(frozen!)} at <Name state={state} keyOf={aim!.targetKey} />. ATK {frozen!.attack}{lines}.</>
+  return <AttackWords state={state} declaration={declaration} />
+}
+
+/** A declared attack: the use at its target, its attack number when the table may read it, and its Defense lines. */
+function AttackWords({ state, declaration }: { state: CombatState; declaration: CombatDeclaration }) {
+  const atk = atkWords(declaration.frozen!)
+  const lines = declaration.lines.length ? lineWords(state, declaration) : null
+  return <><DeclaredUse state={state} declaration={declaration} />.<AttackTail atk={atk} lines={lines} /></>
+}
+
+/** " ATK 46; Defense 20 against Roy.": what follows the use, when there is anything. */
+function AttackTail({ atk, lines }: { atk: string | null; lines: ReactNode }) {
+  if (!atk) return lines ? <> {lines}.</> : null
+  return lines ? <> {atk}; {lines}.</> : <> {atk}.</>
+}
+
+/** "Disarm Wayne's Knife", "Clinch Wayne", "Swing the Bat at Wayne". */
+function DeclaredUse({ state, declaration }: { state: CombatState; declaration: CombatDeclaration }) {
+  const frozen = declaration.frozen!
+  const target = declaration.aim!.targetKey
+  const maneuver = frozen.choice.maneuver
+  if (maneuver === 'disarm') return <>{frozen.choice.name} <Name state={state} keyOf={target} />&apos;s {heldItemName(state, target, declaration.aim!.targetItemId)}</>
+  if (maneuver) return <>{maneuverVerb(maneuver, frozen.choice.name)} <Name state={state} keyOf={target} /></>
+  return <>{declaredUse(frozen)} at <Name state={state} keyOf={target} /></>
 }
 
 /** Every row keeps one height: name and tag above, the declaration cut to one line below, its whole sentence in the title. */

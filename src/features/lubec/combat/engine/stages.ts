@@ -1,5 +1,6 @@
 import { combatSkipsStages, combatIncapacity } from './inputs'
 import { combatantsIn } from './attackParty'
+import type { CombatLog } from './combatFeedback'
 import type { Combatant, CombatDeclaration, CombatMovement, CombatState } from './types'
 
 // Lost stages in the fight. The rounds a wound takes are worked out when it
@@ -48,6 +49,30 @@ export const withLostActions = (state: CombatState): CombatState => ({
   ...state,
   combatants: state.combatants.map((entry) => (!entry.declaration && entry.outReason === null && (actionLost(state, entry.key) || combatSkipsStages(entry)) ? { ...entry, declaration: combatSkipsStages(entry) ? { ...LOST_ACTION, unconscious: true as const } : LOST_ACTION, proposedDeclaration: null } : entry)),
 })
+
+/** Whether this declaration was standing and a loss has just stopped it. */
+const newlyStopped = (before: CombatDeclaration | null | undefined, after: CombatDeclaration | null | undefined): boolean =>
+  Boolean(before && !before.stopped && after?.stopped && after.lost)
+
+/** "Wayne loses this round's Action and Defense: Knocked down.", or only the Defense once the attack is made. */
+function stoppedWords(state: CombatState, combatant: Combatant): string {
+  // A declaration is stopped as lost only beside its entry in `lost` (withLostStages writes both).
+  const { wound, reason } = state.lost![combatant.key]
+  const why = wound ?? reason
+  const attacked = (state.attacked ?? []).includes(combatant.key)
+  return attacked ? `${combatant.name} loses any Defense left this round: ${why}.` : `${combatant.name} loses this round's Action and Defense: ${why}.`
+}
+
+/**
+ * A line for each declaration a wound or choke stopped during this command, so the table hears that an Action or a
+ * Defense it was counting on is gone; nothing for a new round, whose declarations start afresh.
+ */
+export function stoppedDeclarationLogs(before: CombatState | null | undefined, after: CombatState): CombatLog[] {
+  if (!before || before.round !== after.round) return []
+  return after.combatants
+    .filter((entry) => newlyStopped(before.combatants.find((was) => was.key === entry.key)?.declaration, entry.declaration))
+    .map((entry) => ({ event: stoppedWords(after, entry), actor: entry.key }))
+}
 
 /** "Action + Defense lost - Dazed", "Movement lost - Dazed": what this round takes from a combatant, and why. */
 /** "Movement lost - Dazed"; a reason that only repeats the loss ("Movement lost") is left out. */

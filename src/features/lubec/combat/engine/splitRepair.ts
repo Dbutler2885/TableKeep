@@ -1,5 +1,5 @@
 import { lubecEffectiveHandle } from '../../../ruleSets/lubec/derivations'
-import { readingFor } from './attackAim'
+import { readingOrNull } from './attackAim'
 import { clampHandle } from './attackMath'
 import { attackRepair, combatantOf, combatSheetOf } from './attackParty'
 import type { CombatLog } from './combatFeedback'
@@ -16,14 +16,22 @@ import type { CombatAttack, Combatant, CombatDeclaration, CombatFight, CombatHan
 // nothing is rerolled and there is no Check or penalty.
 
 /** The split a repair waits on: whose it is, the pool now and before, and the Defense line it guards with. */
-export type CombatSplitRepair = { combatantKey: string; pool: number; was: number; against: string; attackSpent: boolean }
+export type CombatSplitRepair = { combatantKey: string; pool: number; was: number; against: string; attackSpent: boolean; secret?: string }
 
-/** The Handle pool the declaration draws on now: the declared use's sum, or Handle for Full Defense. */
-function poolNow(fight: CombatFight, declaration: CombatDeclaration, record: CombatSheet, fightId: string): number {
+/**
+ * The Handle pool the declaration draws on now: the sum of the use it will roll, or Handle for Full Defense. Null when
+ * that use cannot be read any more (its weapon has gone): the owner chooses again before rolling, so nothing is repaired yet.
+ */
+function poolNow(fight: CombatFight, combatant: Combatant, record: CombatSheet, fightId: string): number | null {
+  const declaration = combatant.declaration!
+  const aim = aimToRoll(fight.state, combatant.key) ?? declaration.aim
   // The right to kick was settled when the attack was declared; only the pool can change here.
-  if (declaration.aim && !declaration.full) return readingFor(record, declaration.aim, fight, fightId, true).total
+  if (aim && !declaration.full) return readingOrNull(record, aim, fight, fightId, true)?.total ?? null
   return clampHandle(lubecEffectiveHandle(record.sheet, combatInputModifiers(record.sheet, { fightId, round: fight.state.round }))!)
 }
+
+/** The use this combatant's own open, unrolled attack will roll: what they declared, or what they chose again. */
+const aimToRoll = (state: CombatState, key: string) => (state.attack?.attackerKey === key && !state.attack.roll ? state.attack.aim : null)
 
 const lineOf = (declaration: CombatDeclaration) => declaration.lines[0] ?? null
 
@@ -48,15 +56,15 @@ function splitAim(declaration: CombatDeclaration, defense: number): CombatDeclar
 }
 
 type Broken = { declaration: CombatDeclaration; pool: number }
-const repairable = (declaration: CombatDeclaration, round: number) => !declaration.ran && !declaration.stopped && round >= 1
+const repairable = (declaration: CombatDeclaration, round: number) => !declaration.ran && !declaration.evaded && !declaration.stopped && round >= 1
 
 /** The declaration of `combatant` when its frozen split no longer fits the pool, with the pool now; null while it fits. */
 function broken(fight: CombatFight, combatant: Combatant, record: CombatSheet | null, fightId: string): Broken | null {
   const declaration = combatant.declaration
   if (!record || !declaration) return null
   if (!repairable(declaration, fight.state.round)) return null
-  const pool = poolNow(fight, declaration, record, fightId)
-  return pool < declaration.total ? { declaration, pool } : null
+  const pool = poolNow(fight, combatant, record, fightId)
+  return pool !== null && pool < declaration.total ? { declaration, pool } : null
 }
 
 /**
@@ -77,16 +85,36 @@ const replaced = (state: CombatState, key: string, declaration: CombatDeclaratio
   ...state,
   combatants: state.combatants.map((entry) => (entry.key === key ? { ...entry, declaration } : entry)),
   attack: state.attack && state.attack.attackerKey === key && !state.attack.roll && declaration.frozen
-    ? { ...state.attack, frozen: declaration.frozen, aim: declaration.aim }
+    ? withRepairedSplit(state.attack, declaration)
     : state.attack,
 })
 
-const repairLog = (combatant: Combatant, declaration: CombatDeclaration, was: number): CombatLog => {
+/** The open attack takes the repaired numbers and Defense, and keeps the use it will roll, declared or chosen again. */
+const withRepairedSplit = (attack: CombatAttack, declaration: CombatDeclaration): CombatAttack => ({
+  ...attack,
+  frozen: { ...attack.frozen!, total: declaration.frozen!.total, attack: declaration.frozen!.attack },
+  aim: attack.aim ? { ...attack.aim, defense: declaration.aim?.defense ?? null } : declaration.aim,
+})
+
+/** Whether this combatant's Handle pool is the GM's: an NPC's declared maneuver keeps its numbers private (R6.2). */
+export const poolIsPrivate = (combatant: Combatant): boolean =>
+  combatant.kind === 'npc' && Boolean(combatant.declaration?.frozen?.choice.maneuver)
+
+/** The table's line and, for a private pool, the GM's fuller one beside it: the table hears that it fell, never the numbers. */
+function poolLog(combatant: Combatant, full: string, shared: string): CombatLog {
+  return poolIsPrivate(combatant) ? { event: shared, actor: combatant.key, detail: { event: full } } : { event: full, actor: combatant.key }
+}
+
+function repairLog(combatant: Combatant, declaration: CombatDeclaration, was: number): CombatLog {
   const line = lineOf(declaration)
   const defense = line ? `Defense ${line.amount}` : 'no Defense'
   const attack = declaration.frozen ? `, ATK ${declaration.frozen.attack}` : ''
-  return { event: `${combatant.name}'s Handle pool fell from ${was} to ${declaration.total}: the split is now ${defense}${attack}.`, actor: combatant.key }
+  const split = `the split is now ${defense}`
+  return poolLog(combatant, `${combatant.name}'s Handle pool fell from ${was} to ${declaration.total}: ${split}${attack}.`, `${combatant.name}'s Handle pool fell: ${split}.`)
 }
+
+const chooseLog = (combatant: Combatant, was: number, pool: number): CombatLog =>
+  poolLog(combatant, `${combatant.name}'s Handle pool fell from ${was} to ${pool}. They choose a new Defense before the next roll.`, `${combatant.name}'s Handle pool fell. They choose a new Defense before the next roll.`)
 
 export type SplitCheck =
   | { kind: 'fits' }
@@ -109,7 +137,7 @@ export function checkSplit(fight: CombatFight, key: string, records: Parameters<
   const splitRepair: CombatSplitRepair = { combatantKey: key, pool: found.pool, was, against: lineOf(found.declaration)!.against, attackSpent: false }
   const attack: CombatAttack = { ...fight.state.attack!, splitRepair }
   const state = { ...fight.state, attack, pendingActions: [{ combatantKey: key, action: 'repairSplit' as const }] }
-  return { kind: 'choose', state, log: { event: `${combatant.name}'s Handle pool fell from ${was} to ${found.pool}. They choose a new Defense before the next roll.`, actor: key } }
+  return { kind: 'choose', state, log: chooseLog(combatant, was, found.pool) }
 }
 
 /** A Defense amount the owner may choose: tens from 0, leaving at least 10 for the attack. */

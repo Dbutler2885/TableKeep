@@ -3,7 +3,7 @@ import type { LubecHands } from '../../ruleSets/lubec/gear/held'
 import { LubecFightWearingContent } from './LubecFightTargetContent'
 import { lubecFightAttacks } from './lubecFightWeapons'
 import { LubecFightHands } from './LubecFightHands'
-import { lubecCombatantFace, lubecCombatantGear, lubecCombatantHands, lubecCombatantKey, lubecMayKick, lubecTargetChoices, type LubecFightRequest, type LubecCombatant } from './lubecFightRequest'
+import { lubecCombatantFace, lubecCombatantGear, lubecCombatantKey, lubecMayKick, lubecOpenAttacks, lubecRequestHands, lubecTargetChoices, type LubecRefusal, type LubecFightRequest, type LubecCombatant } from './lubecFightRequest'
 import { lubecTargetTiles } from './lubecTargetTiles'
 import './lubecFightWindowContent.css'
 
@@ -21,6 +21,8 @@ type WindowProps = {
   weaponLocked?: boolean
   /** Put target selection across the page before weapon and attack choices. */
   focusTarget?: boolean
+  /** Offer maneuvers beside the hands. */
+  maneuvers?: boolean
   /** The words under a target's name; the Combat tab adds Speed, as the mock-up does. */
   targetNote?: (target: LubecCombatant) => string
   /** A badge beside a target's name, such as the Combat tab's "Throws at you". */
@@ -71,8 +73,13 @@ function WindowTarget({ request, targets, onTarget, readOnly, targetLocked, targ
 /** Armor lines the fixed box has room for; the rest open over it. */
 const WEAR_ROWS = 3
 
+function noAttackWords(refused: LubecRefusal | null): string {
+  return refused?.words ?? 'Choose a weapon or free a hand to use Fisticuffs. Kicking takes Scrapping or Boxing, or a target on the ground.'
+}
+
 function WindowAttacks({ request, onAttack, readOnly, weaponLocked }: WindowProps) {
-  const attacks = lubecFightAttacks(lubecCombatantGear(request.attacker), request.weaponItemId ?? null, lubecMayKick(request), lubecCombatantHands(request.attacker))
+  const uses = lubecFightAttacks(lubecCombatantGear(request.attacker), request.weaponItemId ?? null, lubecMayKick(request), lubecRequestHands(request))
+  const { open: attacks, refused } = lubecOpenAttacks(request, uses, request.weaponItemId)
   return <div>
     <span className="label">Attack</span>
     <div className="modes" role="radiogroup" aria-label="Attack">
@@ -80,7 +87,7 @@ function WindowAttacks({ request, onAttack, readOnly, weaponLocked }: WindowProp
         <b>{attack.name}</b><small>{attackWords(attack)}</small>
       </button>)}
     </div>
-    {!attacks.length ? <p className="note">Choose a weapon or free a hand to use Fisticuffs. Kicking takes Scrapping or Boxing, or a target on the ground.</p> : null}
+    {!attacks.length ? <p className="note">{noAttackWords(refused)}</p> : null}
   </div>
 }
 
@@ -99,7 +106,20 @@ const attackChecked = (request: LubecFightRequest, attacks: readonly LubecAttack
 const attackId = (request: LubecFightRequest, attacks: readonly LubecAttackChoice[]): string | undefined =>
   request.attackId ?? (attacks.length === 1 ? attacks[0].id : undefined)
 
+/** What each maneuver does, on its card: one short line, which the card shows whole at every width. */
+const MANEUVER_WORDS: Readonly<Record<string, string>> = {
+  disarm: 'Knock it loose',
+  clinch: 'Grab and hold',
+  tackle: 'Take them down with you',
+  tripThrow: 'Put them down',
+  pinMount: 'Pin them on the ground',
+  tighten: 'Squeeze harder',
+  release: 'Let go, no roll',
+  breakFree: 'Get out of the hold',
+}
+
 function attackWords(attack: LubecAttackChoice): string {
+  if (attack.maneuver) return MANEUVER_WORDS[attack.maneuver] ?? 'Strength decides it'
   if (attack.firearm) return 'A firearm: no Defense'
   return attack.ranged ? 'A thrown object: Defense works against it' : 'Defense works in a fight up close'
 }

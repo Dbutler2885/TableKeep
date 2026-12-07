@@ -99,11 +99,12 @@ beforeEach(() => {
 })
 
 describe('Start through the adapter', () => {
-  it('reads receipt, authority, control, fight, sheets and items before writing fight, control, item, log and receipt', async () => {
+  it('reads authority, receipts, control, fight, sheets and items before writing fight, control, item, log and receipt', async () => {
     const outcome = await commit(start())
     expect(outcome).toMatchObject({ ok: true, fightId: 'fight-start', generatedIds: expect.arrayContaining(['fight-start', 'item:start:floor%3Aball:0']) })
     expect(events.filter((event) => event.startsWith('get')).map((event) => event.slice(4))).toEqual([
-      `${root}/combats/fight-start/commands/start`, root, 'groups/g/members/gm', `${root}/combatControl/current`, `${root}/combats/fight-start`,
+      // The GM also looks for the command among the GM's own receipts, where an NPC's private roll keeps its seed.
+      root, 'groups/g/members/gm', `${root}/combats/fight-start/commands/start`, `${root}/combats/fight-start/gmReceipts/start`, `${root}/combatControl/current`, `${root}/combats/fight-start`,
       `${root}/characters/hero`, `${root}/npcSheets/roy`, `${root}/npcs/roy`, `${root}/gmItems/ball`,
     ])
     expect(writesBeforeLastRead()).toBe(false)
@@ -138,7 +139,7 @@ describe('Start through the adapter', () => {
     const first = await commit(start())
     events.length = 0
     expect(await commit(start())).toEqual(first)
-    expect(events).toEqual([`get ${root}/combats/fight-start/commands/start`])
+    expect(events).toEqual([`get ${root}`, 'get groups/g/members/gm', `get ${root}/combats/fight-start/commands/start`])
     expect(await commit(start({ dodgeball: false }))).toEqual({ ok: false, reason: 'Command id reused with different payload.' })
     events.length = 0
     store.delete(`${root}/combats/fight-start/commands/start`)
@@ -411,5 +412,23 @@ describe('control listener', () => {
     stop()
     expect(listeners.every((listener) => !listener.active)).toBe(true)
     expect(() => subscribeCombat(db, scope, () => undefined, () => undefined)()).not.toThrow()
+  })
+
+  it('shows the GM a fight only once the GM\'s secrets are read, with them put back, and follows both documents', () => {
+    const seen: unknown[] = []
+    const state = { combatants: [], attack: { id: 'a', roll: { secret: 'r1', hit: true } } }
+    put('combatControl/current', { activeFightId: 'secret' })
+    put('combats/secret', { status: 'live', state })
+    const stop = subscribeCombat(db, scope, (value) => { seen.push(value && value.fight.state.attack) }, () => undefined, true)
+    // Both listeners answered at once: the secret put back where the table's copy names it.
+    expect(seen).toEqual([{ id: 'a', roll: { secret: 'r1', hit: true } }])
+    put('combats/secret/gmState/current', { entries: { r1: { roll: 27, quality: 3 } } })
+    emit('combats/secret/gmState/current')
+    expect(seen.at(-1)).toMatchObject({ id: 'a', roll: { roll: 27, quality: 3 } })
+    store.delete(`${root}/combats/secret`)
+    emit('combats/secret')
+    expect(seen.at(-1)).toBeNull()
+    stop()
+    expect(listeners.every((listener) => !listener.active)).toBe(true)
   })
 })

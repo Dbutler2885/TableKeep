@@ -159,7 +159,7 @@ describe('choosing again before the Roll', () => {
     const turn = heroTurn()
     expect(() => act(turn, { type: 'aim', actor: HERO, by: player, aim: { ...heroThrow, targetKey: DALE } })).toThrow('Your declared target is still in the fight.')
     expect(() => act(turn, { type: 'aim', actor: HERO, by: player, aim: knifeAt(ROY) })).toThrow('Your declared weapon is still in hand.')
-    expect(() => act(turn, { type: 'pass', actor: HERO, by: player })).toThrow('Pass is only for a target or a weapon that has gone.')
+    expect(() => act(turn, { type: 'pass', actor: HERO, by: player })).toThrow('Pass is only for a target, a weapon or a position that has gone.')
     expect(() => act(turn, { type: 'floorPickup', actor: HERO, by: player, itemId: 'floor-ball' })).toThrow('Your declared weapon is still in hand.')
   })
 
@@ -184,6 +184,18 @@ describe('choosing again before the Roll', () => {
     const full = { ...turn, sheets: turn.sheets.map((sheet) => (sheet.sheetId === 'hero' ? hero([knife, { ...knife, id: 'knife-2', slot: 0 }]) : sheet)) }
     expect(() => act(full, { type: 'floorPickup', actor: HERO, by: player, itemId: 'floor-ball' })).toThrow('Wayne has no free hand for the Dodgeball.')
     expect(() => act({ ...turn, sheets: turn.sheets.filter((sheet) => sheet.sheetId !== 'hero') }, { type: 'pass', actor: HERO, by: player })).toThrow("Wayne's sheet is missing or unreadable")
+  })
+
+  it('reopens the whole choice when a knockdown leaves a declared melee attack unable to reach', () => {
+    const downEffect = { id: 'down', name: 'Knocked down', cause: 'Sweep', steps: [{ modifiers: [], labels: [], until: 'combat-end' as const, restrictions: [{ kind: 'down' as const }] }] }
+    const heroSlash = { ...knifeAt(ROY), defense: heroThrow.defense }
+    const turn = onward(roll(ranged(attacking(movement(), { aim: heroSlash })), ROY, royThrow, [99]).records)
+    const downed = { ...turn, sheets: turn.sheets.map((sheet) => (sheet.sheetId === 'hero' ? { ...sheet, sheet: { ...sheet.sheet, effects: [downEffect] } } : sheet)) }
+    expect(() => roll(downed, HERO, heroSlash, [10])).toThrow('Wayne is on the ground: only a ranged attack reaches Roy, who is standing. Choose again.')
+    expect(() => act(downed, { type: 'aim', actor: HERO, by: player, aim: heroSlash })).toThrow('Wayne is on the ground: only a ranged attack reaches Roy, who is standing.')
+    const thrown = act(downed, { type: 'aim', actor: HERO, by: player, aim: heroThrow })
+    expect(thrown.plan.fight.state.attack).toMatchObject({ aim: { weaponItemId: 'hero-ball', attackId: 'throw', defense: { against: ROY, amount: 20 } } })
+    expect(act(downed, { type: 'pass', actor: HERO, by: player }).plan.fight.state.lastAttack).toMatchObject({ attackerKey: HERO, outcome: 'passed' })
   })
 
   it('is only for a declared attack', () => {
@@ -300,11 +312,10 @@ describe('Evasive Movement', () => {
     return act(npcs, { type: 'settleMovement', dice: [speedRoll] })
   }
 
-  /** Wayne declares `aim` at Roy; Roy, who evaded, can only guard; Dale guards too. Wayne then attacks alone. */
+  /** Wayne declares `aim` at Roy; Roy, who evaded, has nothing to declare; Dale guards. Wayne then attacks alone. */
   function declared(records: CombatRecords, aim: object = rockAt) {
     let current = act(records, { type: 'declare', actor: HERO, by: player, aim }).records
     current = act(current, { type: 'answerDeclaration', combatantKey: HERO, approve: true }).records
-    current = act(current, { type: 'declare', actor: ROY, full: true, against: HERO }).records
     return act(current, { type: 'declare', actor: DALE, full: true, against: HERO }).records
   }
 
@@ -320,11 +331,24 @@ describe('Evasive Movement', () => {
     expect(who(records, ROY).movement!.evasion).toEqual({ roll: 80, speed: 56, success: false, penalty: 0 })
   })
 
-  it('spends the evader\'s action: no attack, but Full Defense still guards', () => {
-    const settled = evaded(47).records
-    const wayne = act(act(settled, { type: 'declare', actor: HERO, by: player, aim: rockAt }).records, { type: 'answerDeclaration', combatantKey: HERO, approve: true }).records
-    expect(() => act(wayne, { type: 'declare', actor: ROY, aim: royThrow })).toThrow('Roy moved evasively, which uses the action: no attack this round. Declare Full Defense instead.')
-    expect(who(act(wayne, { type: 'declare', actor: ROY, full: true, against: HERO }).records, ROY).declaration).toMatchObject({ full: true, lines: [{ against: HERO }] })
+  it('spends the evader\'s action as Movement settles: no attack, no Defense, and no turn to declare, whether or not the roll succeeds', () => {
+    for (const speedRoll of [47, 80]) {
+      const settled = evaded(speedRoll).records
+      expect(who(settled, ROY).declaration).toEqual({ ran: false, evaded: true, full: false, aim: null, frozen: null, total: 0, lines: [], sourceRevision: 0 })
+      const wayne = act(act(settled, { type: 'declare', actor: HERO, by: player, aim: rockAt }).records, { type: 'answerDeclaration', combatantKey: HERO, approve: true }).records
+      expect(state(wayne).pendingActions).toEqual([{ combatantKey: DALE, action: 'declare' }])
+      expect(() => act(wayne, { type: 'declare', actor: ROY, full: true, against: HERO })).toThrow("It is Dale's turn to declare.")
+      const attacking = act(wayne, { type: 'declare', actor: DALE, full: true, against: HERO }).records
+      expect(state(attacking).phase).toBe('attack')
+      expect(() => act(attacking, { type: 'declare', actor: ROY, full: true, against: HERO })).toThrow('Declaring is not open.')
+    }
+  })
+
+  it('leaves the evader no Defense against a hit', () => {
+    const attack = ranged(declared(evaded(80).records))
+    const hit = roll(attack, HERO, rockAt, [1, 30, 4])
+    expect(state(hit.records).attack!.step).not.toBe('defense')
+    expect(state(hit.records).attack!.defense ?? null).toBeNull()
   })
 
   it('takes the penalty off a ranged attack at the evader, beside the range, and keeps it on the attack', () => {

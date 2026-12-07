@@ -45,7 +45,8 @@ function AttackTurnWaiting({ state, attack, attacker, viewer }: WaitProps) {
 /** The attack whose turn it is: its window for whoever controls it, the GM's range and wait, or a wait; past the Roll, its result. */
 function OpenAttack({ attack, ...props }: MiddleProps & { attack: CombatAttack }) {
   const { state, viewer, commands } = props
-  if (attack.step !== 'aim') return <AttackResult state={state} attack={attack} controls={stepControls(props)} />
+  // A Release closes on its own turn with no roll: its Results show at once.
+  if (attack.step !== 'aim' || attack.closed) return <AttackResult state={state} attack={attack} controls={stepControls(props)} />
   const attacker = state.combatants.find((entry) => entry.key === attack.attackerKey)!
   if (controlsAttacker(attacker, viewer)) {
     return <SneakAttackWindow state={state} fightId={props.fightId} attack={attack} attacker={attacker} roster={props.roster} commands={commands} gm={viewer.role === 'gm'} onInventory={(hands) => props.onInventory(attacker, hands)} />

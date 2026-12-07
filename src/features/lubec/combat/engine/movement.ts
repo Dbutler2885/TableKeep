@@ -11,7 +11,8 @@ import type { CombatEntropy } from './commandEntropy'
 import { requireDue } from './declare'
 import { movementLost, withLostStages, withLostMovements } from './stages'
 import type { Combatant, CombatFight, CombatHandler, CombatMovement, CombatMovementChoice, CombatPickupClaim, CombatPlan, CombatRecords, CombatSheet, CombatState } from './types'
-import { combatHands, combatMovementLimits, type CombatInputRound } from './inputModifiers'
+import { combatMovementLimits, type CombatInputRound } from './inputModifiers'
+import { combatFighterHands, holdMovementRefusal } from './pairs'
 
 const CHOICES: readonly CombatMovementChoice[] = ['stay', 'run', 'evade', 'pickup', 'leave', 'stand']
 
@@ -38,11 +39,11 @@ function readClaim(state: CombatState, raw: unknown): { claim: CombatPickupClaim
 }
 
 /** A pickup needs a free hand for the item now; settlement checks the hands again. */
-function requireFreeHand(combatant: Combatant, records: CombatRecords, item: LubecItem) {
+function requireFreeHand(state: CombatState, combatant: Combatant, records: CombatRecords, item: LubecItem) {
   const record = combatSheetOf(records, combatant)
   const repair = attackRepair(combatant, record)
   if (repair) throw new Error(repair)
-  const placed = place(record!.sheet.gear, 'hands', item, null, combatHands(record!.sheet, null))
+  const placed = place(record!.sheet.gear, 'hands', item, null, combatFighterHands(state, combatant.key, record!.sheet, null))
   if (!placed.ok) throw new Error(`${combatant.name} has no free hand for the ${item.name}.${lubecNoHandWhy(placed.msg)}`)
 }
 
@@ -52,11 +53,13 @@ const leaveOf = (combatant: Combatant, choice: CombatMovementChoice): CombatMove
   return combatant.kind === 'npc' ? 'confirmed' : 'asked'
 }
 
-/** A current card that forbids Run or Evasive refuses it while that step lasts. */
+const LIMITED_WORDS = { run: 'run', evade: 'move evasively', stand: 'stand' } as const
+
+/** A current card that forbids Run, Evasive or Stand refuses it while that step lasts, before anything is rolled. */
 function requireAllowed(combatant: Combatant, record: CombatSheet | null, choice: CombatMovementChoice, context: CombatInputRound) {
-  if (!record || (choice !== 'run' && choice !== 'evade')) return
+  if (!record || (choice !== 'run' && choice !== 'evade' && choice !== 'stand')) return
   const blocked = combatMovementLimits(record.sheet, context)[choice]
-  if (blocked) throw new Error(`${combatant.name} cannot ${choice === 'run' ? 'run' : 'move evasively'}: ${blocked}.`)
+  if (blocked) throw new Error(`${combatant.name} cannot ${LIMITED_WORDS[choice]}: ${blocked}.`)
 }
 
 function requireCanChoose(state: CombatState, combatant: Combatant) {
@@ -66,9 +69,16 @@ function requireCanChoose(state: CombatState, combatant: Combatant) {
   if (movementLost(state, combatant.key)) throw new Error(`${combatant.name}'s Movement Stage is lost.`)
 }
 
+/** Down by the fight, or by a Knocked down card on the sheet. */
+const isKnockedDown = (combatant: Combatant, record: CombatSheet | null): boolean =>
+  combatant.grounded === true || (record ? downCards(record.sheet, null).length > 0 : false)
+
+/** The moves only someone on their feet can make. */
+const UPRIGHT_MOVES: ReadonlySet<CombatMovementChoice> = new Set(['run', 'evade'])
+
 function requireDownChoice(combatant: Combatant, record: CombatSheet | null, choice: CombatMovementChoice) {
-  const down = record ? downCards(record.sheet, null).length > 0 : false
-  if (down && (choice === 'run' || choice === 'evade')) throw new Error(`${combatant.name} is knocked down: Stay down or Stand.`)
+  const down = isKnockedDown(combatant, record)
+  if (down && UPRIGHT_MOVES.has(choice)) throw new Error(`${combatant.name} is knocked down: Stay down or Stand.`)
   if (choice === 'stand' && !down) throw new Error(`${combatant.name} is not knocked down.`)
 }
 
@@ -77,10 +87,12 @@ function chosen(state: CombatState, combatant: Combatant, raw: Record<string, un
   const choice = readChoice(raw.choice)
   const record = combatSheetOf(records, combatant)
   requireDownChoice(combatant, record, choice)
+  const held = holdMovementRefusal(state, combatant.key, choice)
+  if (held) throw new Error(held)
   requireAllowed(combatant, record, choice, context)
   if (choice !== 'pickup') return { choice, pickup: null, leave: leaveOf(combatant, choice) }
   const { claim, item } = readClaim(state, raw.pickup)
-  requireFreeHand(combatant, records, item)
+  requireFreeHand(state, combatant, records, item)
   return { choice, pickup: claim, leave: null }
 }
 
@@ -123,17 +135,27 @@ function finishMovements(fight: CombatFight, moved: Map<string, CombatMovement>,
 
 type Standing = ReturnType<typeof rollStand>
 
+/** A Stand ends a hold's grounding too, on either result (R8.2); the down cards go with the sheet change. */
+function upFromTheGround(state: CombatState, key: string): CombatState {
+  return { ...state, combatants: state.combatants.map((entry) => {
+    if (entry.key !== key || !entry.grounded) return entry
+    const rest = { ...entry }
+    delete rest.grounded
+    return rest
+  }) }
+}
+
 function standLog(combatant: Combatant, stand: Standing, breakdown: Pick<CombatRoll, 'breakdown'>): CombatPlan['logs'][number] {
-  return { event: `${combatant.name} ${stand.success ? 'stood, spending Movement only' : `failed to stand: Action + Defense lost, +${stand.stress} Stress`}.`, actor: combatant.key,
-    roll: { who: combatant.name, what: 'Stand - Speed Check', roll: String(stand.result).padStart(2, '0'), target: `at or under ${stand.target}`, tone: stand.success ? 'ok' : 'bad', result: stand.success ? 'Standing' : 'Still down', ...rollDiceOf(stand), ...breakdown } }
+  return { event: `${combatant.name} ${stand.success ? 'stood, spending Movement only' : `stood after a failed Speed Check: Action + Defense lost, +${stand.stress} Stress`}.`, actor: combatant.key,
+    roll: { who: combatant.name, what: 'Stand - Speed Check', roll: String(stand.result).padStart(2, '0'), target: `at or under ${stand.target}`, tone: stand.success ? 'ok' : 'bad', result: stand.success ? 'Standing' : 'Standing · Action + Defense lost', ...rollDiceOf(stand), ...breakdown } }
 }
 
+/** An eligible Stand always stands: the down cards go either way, and only a failure adds its Check Stress. */
 function standSheetEffects(combatant: Combatant, down: ReturnType<typeof downCards>, stand: Standing): NonNullable<CombatPlan['sheetEffects']> {
-  if (!stand.success && !stand.stress) return []
-  return [{ selection: { kind: combatant.kind, sheetId: combatant.sheetId }, removeEffects: stand.success ? down.map((card) => card.id) : [], stressDelta: stand.stress }]
+  return [{ selection: { kind: combatant.kind, sheetId: combatant.sheetId }, removeEffects: down.map((card) => card.id), stressDelta: stand.stress }]
 }
 
-/** Resolve one Stand with its eligibility, lost Action and keyed sheet changes kept together. */
+/** Resolve one Stand with its eligibility, lost Action and keyed sheet changes kept together; either result stands. */
 function finishStand(state: CombatState, combatant: Combatant, records: CombatRecords, fightId: string, entropy: CombatEntropy) {
   const record = combatSheetOf(records, combatant)
   const repair = attackRepair(combatant, record)
@@ -141,9 +163,10 @@ function finishStand(state: CombatState, combatant: Combatant, records: CombatRe
   requireDue(state, combatant, record!)
   const context = { fightId, round: state.round }
   const down = downCards(record!.sheet, context)
-  if (!down.length) throw new Error(`${combatant.name} is not knocked down.`)
+  if (!down.length && !combatant.grounded) throw new Error(`${combatant.name} is not knocked down.`)
   const stand = rollStand(record!, context, entropy)
-  const next = stand.success ? state : withLostStages(state, combatant.key, { movement: [], action: [state.round] }, 'Failed Stand')
+  const up = upFromTheGround(state, combatant.key)
+  const next = stand.success ? up : withLostStages(up, combatant.key, { movement: [], action: [state.round] }, 'Failed Stand')
   return { state: next, stand, sheetEffects: standSheetEffects(combatant, down, stand), breakdown: valueBreakdownOf(record, 'Speed', stand.target, context) }
 }
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { AttackScale, LiveDivider } from './AttackBar'
 import { labelPlace, rollText } from './attackDraft'
+import { useKeptInside } from './keptInside'
 
 type RollBarProps = {
   /** The number to roll under, 0 to 100. */
@@ -25,6 +26,7 @@ function RollValue({ value, roll }: Pick<RollBarProps, 'value' | 'roll'>) {
 /** The prototype's one-number roll bar: roll under it, with the roll written on it once made. */
 export function RollBar({ value, tag, roll, bonus = false, onMove, controls }: RollBarProps) {
   const place = labelPlace(0, value)
+  const kept = useKeptInside<HTMLSpanElement>(place.left)
   return (
     <>
       <div className="roll-controls">{controls}</div>
@@ -36,7 +38,7 @@ export function RollBar({ value, tag, roll, bonus = false, onMove, controls }: R
         {onMove ? <LiveDivider at={value} onMove={onMove} /> : null}
       </div>
       <div className="allocation-labels">
-        <span className={`allocation-label attack ${place.edge}`} style={{ left: `${place.left}%` }}><small>{tag}</small><strong><RollValue value={value} roll={roll} /></strong>{bonus ? <b className="fd10">+10</b> : null}</span>
+        <span ref={kept} className={`allocation-label attack ${place.edge}`} style={{ left: `${place.left}%` }}><small>{tag}</small><strong><RollValue value={value} roll={roll} /></strong>{bonus ? <b className="fd10">+10</b> : null}</span>
       </div>
     </>
   )

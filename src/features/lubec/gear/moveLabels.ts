@@ -89,3 +89,6 @@ export const lubecArrangedToast = (i: LubecItem): string => `${i.name}: arranged
 
 /** The toast after a drop: it goes to the GM's Items tab (B 2966, restored). */
 export const lubecDroppedToast = (i: LubecItem): string => `Dropped ${theName(i)}. It goes to the GM.`
+
+/** The toast after a drop in a live fight: it lands on the fight's Floor, where anyone may pick it up. */
+export const lubecFloorDroppedToast = (i: LubecItem): string => `Dropped ${theName(i)} on the Floor, free.`

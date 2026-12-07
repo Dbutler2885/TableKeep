@@ -35,7 +35,7 @@ describe('opening the form', () => {
     expect(fields).toMatchObject({ kind: 'weapon', mode: 'firearm', impact: '1', wCapacity: '6', wLoaded: '4', wTakes: 'a38', table: 'gunshot', stock: '.38 revolver', picture: { art: 'revolver', shape: 'wide' } })
     expect(lubecDraftOf(fields)).toEqual({
       kind: 'weapon', name: '.38 revolver', note: 'Six shots, double action.', size: 1, weight: 'normal', qty: 1, per: 1,
-      art: 'revolver', shape: 'wide', stock: '.38 revolver', mode: 'firearm', impact: 1, table: 'gunshot', wounds: ['gun'], capacity: 6, loaded: 4, takes: 'a38',
+      art: 'revolver', shape: 'wide', stock: '.38 revolver', mode: 'firearm', impact: 1, table: 'gunshot', reach: 'short', wounds: ['gun'], capacity: 6, loaded: 4, takes: 'a38',
     })
   })
 

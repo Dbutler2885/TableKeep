@@ -34,6 +34,9 @@ function RepairChoice({ repair, controls, against }: { repair: Repair; controls:
   )
 }
 
+/** " from 60 to 20", or nothing when the pool is an NPC's private number the table never reads (R6.2). */
+const poolChange = (repair: Repair): string => (typeof repair.pool === 'number' ? ` from ${repair.was} to ${repair.pool}` : '')
+
 /** The repair the fight waits on: the changed pool for everyone, and the choice for whoever controls that combatant. */
 export function SplitRepairPanel({ state, repair, controls }: { state: CombatState; repair: Repair; controls: StepControls }) {
   const name = combatantName(state, repair.combatantKey)
@@ -41,7 +44,7 @@ export function SplitRepairPanel({ state, repair, controls }: { state: CombatSta
   return (
     <CombatWindow title="Split repair" stepper={<PhaseStepper state={state} />}>
       <div className="notice hot" role="alert">
-        <span><b>{name}&apos;s Handle pool fell from {repair.was} to {repair.pool}.</b> Choose the split again.</span>
+        <span><b>{name}&apos;s Handle pool fell{poolChange(repair)}.</b> Choose the split again.</span>
       </div>
       {controls.owns(repair.combatantKey)
         ? <RepairChoice repair={repair} controls={controls} against={against} />

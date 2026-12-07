@@ -1,17 +1,19 @@
+import { ChokeSwitch } from './ChokeSwitch'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CombatCalled } from '../engine/combatModes'
 import { sheetPayload } from '../../../character/characterStore/sheetIntentionEdits'
 import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
 import type { LubecHands } from '../../../ruleSets/lubec/gear/held'
 import { LubecFightWindowContent } from '../../fight/LubecFightWindowContent'
-import { lubecCombatantFace, lubecCombatantKey, lubecCombatantRecord, type LubecCombatant } from '../../fight/lubecFightRequest'
+import { LUBEC_MANEUVER_ID, lubecCombatantFace, lubecCombatantKey, lubecCombatantRecord, type LubecCombatant } from '../../fight/lubecFightRequest'
 import { combatOpponents } from '../engine/attackParty'
 import type { CombatAim, CombatAttack, Combatant, CombatState } from '../engine/types'
 import { AttackBar, SegmentRoll } from './AttackBar'
 import { declaredAtAttacker, orderedOpponentKeys, orderedTargets } from './targetOrder'
 import type { AttackAct, AttackCommands } from './attackCommands'
-import { initialDraft, sameAim, segmentMiddle, withDefense, withWeapon, type AttackDraft } from './attackDraft'
-import { attackGone, attackWindowModel, type AttackGone, type AttackWindowModel } from './attackWindowModel'
+import { initialDraft, sameAim, segmentMiddle, withDefense, withHeldItem, withWeapon, type AttackDraft } from './attackDraft'
+import { DisarmItemPicker } from './DisarmItemPicker'
+import { attackGone, attackWindowModel, withOpenAttack, type AttackGone, type AttackWindowModel } from './attackWindowModel'
 import { AttackAsk, AttackDefenseLine, AttackTrail, LockedDefenseLine } from './AttackWindowParts'
 import { attackNotices } from './attackNotices'
 import { combatantName } from './attackWords'
@@ -84,18 +86,29 @@ type ChoicesProps = { body: BodyProps; draft: AttackDraft; setDraft: (draft: Att
 /** A round keeps the declaration fixed, reopening only the choices that have gone. */
 function WindowChoices({ body, draft, setDraft, model }: ChoicesProps) {
   const declared = isRoundAttack(body.state, body.attack)
-  const gone = attackGone(body.state, body.attack, body.sheet)
+  const gone = attackGone(body.state, body.attack, body.sheet, body.fightId)
+  const weaponLocked = lockedBy(declared, gone.weapon, gone.position)
+  const choose = (next: AttackDraft) => setDraft(withHeldItem(next, body.state))
   return (
+    <>
     <LubecFightWindowContent
-      request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
+      maneuvers
+      request={{ attacker: body.fighter, target: model.target, targetDown: model.targetDown, refuseAttack: model.refuseAttack, hands: model.hands, weaponItemId: draft.weaponItemId ?? undefined, attackId: draft.attackId ?? undefined }}
       focusTarget targets={orderedTargets(body.state, body.attacker, model.targets, declaredAtAttacker(body.state, body.attacker))} targetNote={targetNote(body.state)} onInventory={body.onInventory}
-      targetLocked={declared && !gone.target} weaponLocked={declared && !gone.weapon}
-      onTarget={(key) => setDraft({ ...draft, targetKey: key })}
-      onWeapon={(id) => setDraft(withWeapon(draft, body.sheet, id))}
-      onAttack={(id) => setDraft({ ...draft, attackId: id })}
+      targetLocked={lockedBy(declared, gone.target, gone.position)} weaponLocked={weaponLocked}
+      onTarget={(key) => choose({ ...draft, targetKey: key })}
+      onWeapon={(id) => choose(withOpenAttack(withWeapon(draft, body.sheet, id), body.sheet, model))}
+      onAttack={(id) => choose({ ...draft, attackId: id })}
     />
+    {isDisarmDraft(draft) ? <DisarmItemPicker state={body.state} targetKey={draft.targetKey} chosen={draft.targetItemId} disabled={weaponLocked} onItem={(itemId) => setDraft({ ...draft, targetItemId: itemId })} /> : null}
+    </>
   )
 }
+
+/** A declared choice stays as declared unless what it named, or where the attacker stands, has gone. */
+const lockedBy = (declared: boolean, gone: boolean, moved: string | null): boolean => declared && !gone && !moved
+
+const isDisarmDraft = (draft: AttackDraft): boolean => draft.weaponItemId === LUBEC_MANEUVER_ID && draft.attackId === 'disarm'
 
 const showsRange = (model: AttackWindowModel): boolean => model.held && model.reading?.ranged === true
 
@@ -116,7 +129,7 @@ type SplitProps = { model: AttackWindowModel; draft: AttackDraft; setDraft: (dra
 function SplitLine({ model, draft, setDraft, state, declared }: Omit<SplitProps, 'busy' | 'onRoll'>) {
   const { segments, reading } = model.split!
   if (declared) return <LockedDefenseLine against={draft.defense ? combatantName(state, draft.defense.against) : null} />
-  return <AttackDefenseLine draft={draft} segments={segments} opponents={model.opponents} total={reading.total} onDraft={setDraft} />
+  return <AttackDefenseLine draft={draft} segments={segments} opponents={model.opponents} against={model.lineAgainst} total={reading.total} onDraft={setDraft} />
 }
 
 /** The bar with Roll over the attack, and the one named Defense line under it. */
@@ -124,12 +137,14 @@ function WindowSplit(props: SplitProps) {
   const { model, draft, setDraft, busy, onRoll, declared } = props
   if (!model.split) return null
   const { segments, reading, target } = model.split
-  const moveDefense = declared ? undefined : (amount: number) => setDraft(withDefense(draft, amount, reading.total, draft.targetKey!))
-  const roll = <SegmentRoll at={segmentMiddle(segments.attackFrom, segments.attackWidth)} label="Roll" call disabled={!model.ready || busy} onRoll={onRoll} />
+  const moveDefense = declared ? undefined : (amount: number) => setDraft(withDefense(draft, amount, reading.total, model.lineAgainst))
+  // Release takes no roll: the holder's Action lets go (R4.6).
+  const releasing = reading.choice?.maneuver === 'release'
+  const roll = <SegmentRoll at={segmentMiddle(segments.attackFrom, segments.attackWidth)} label={releasing ? 'Let go' : 'Roll'} call={!releasing} disabled={!model.ready || busy} onRoll={onRoll} />
   return (
     <>
-      <AttackAsk target={target} reading={reading} range={model.range} evasion={model.evasion} segments={segments} />
-      <AttackBar segments={segments} onDefense={moveDefense} controls={roll} />
+      <AttackAsk target={target} reading={reading} range={model.range} evasion={model.evasion} segments={segments} release={releasing} />
+      <AttackBar segments={segments} onDefense={moveDefense} controls={roll} release={releasing} />
       <SplitLine {...props} />
     </>
   )
@@ -156,7 +171,7 @@ function FloorAgain({ body, refuse }: Omit<AgainProps, 'gone'>) {
 
 /** Choosing again: the Floor when the weapon has gone, and Pass when nothing is left to choose. */
 function ChooseAgain({ body, gone, refuse }: AgainProps) {
-  if (!gone.target && !gone.weapon) return null
+  if (!gone.target && !gone.weapon && !gone.position) return null
   return (
     <>
       {gone.weapon ? <FloorAgain body={body} refuse={refuse} /> : null}
@@ -168,10 +183,11 @@ function ChooseAgain({ body, gone, refuse }: AgainProps) {
 function WindowBody(body: BodyProps) {
   const { draft, setDraft, refusal, refuse, model, roll } = useAttackWindow(body)
   const declared = isRoundAttack(body.state, body.attack)
-  const gone = attackGone(body.state, body.attack, body.sheet)
+  const gone = attackGone(body.state, body.attack, body.sheet, body.fightId)
   return (
     <>
-      <AttackTrail attacker={body.attacker} target={model.target ? lubecCombatantFace(model.target).name : null} notices={attackNotices({ state: body.state, attacker: body.attacker, attack: body.attack, gone, gm: body.gm, reach: model.reach, refusal })} />
+      <AttackTrail attacker={body.attacker} target={model.target ? lubecCombatantFace(model.target).name : null} notices={attackNotices({ state: body.state, attacker: body.attacker, attack: body.attack, gone, gm: body.gm, reach: model.reach, refusal, aimRefusal: model.refusal, targetKey: draft.targetKey })} />
+      {declared ? <ChokeSwitch state={body.state} attack={body.attack} attacker={body.attacker} commands={body.commands} /> : null}
       <WindowChoices body={body} draft={draft} setDraft={setDraft} model={model} />
       <ChooseAgain body={body} gone={gone} refuse={refuse} />
       <WindowRange body={body} model={model} refuse={refuse} />
@@ -189,8 +205,14 @@ export function SneakAttackWindow(props: WindowProps) {
   const fighter = combatFightCombatant(props.attacker, props.roster)
   const sheet = fighter ? lubecCombatantRecord(fighter)?.lubec : undefined
   return (
-    <CombatWindow title="Attack" stepper={<CombatStepper steps={['Target', 'Weapon', 'Attack', 'Roll']} now={3} />} action={<CancelSneakAttack onCancel={() => props.commands.withdraw(props.gm ? null : props.attacker.key, props.attack.id)} />}>
+    <CombatWindow title="Attack" stepper={<CombatStepper steps={['Target', 'Weapon', 'Attack', 'Roll']} now={3} />} action={cancelOf(props)}>
       {sheet ? <WindowBody key={props.attack.id} {...props} fighter={fighter!} sheet={sheet} /> : <p className="note">Reading {props.attacker.name}&apos;s sheet...</p>}
     </CombatWindow>
   )
+}
+
+/** Only a granted Sneak Attack can be called off; a declared attack is made, chosen again, or passed. */
+function cancelOf(props: WindowProps) {
+  if (isRoundAttack(props.state, props.attack)) return undefined
+  return <CancelSneakAttack onCancel={() => props.commands.withdraw(props.gm ? null : props.attacker.key, props.attack.id)} />
 }

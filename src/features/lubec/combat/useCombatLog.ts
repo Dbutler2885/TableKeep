@@ -32,9 +32,9 @@ function withoutCard(seen: SeenLog | null, sessionKey: string, id: string): Seen
   return { ...seen, cards: seen.cards.filter((entry) => entry.id !== id) }
 }
 
-type SubscriptionOptions = { scopeKey: string; fightId: string | null; setError: (message: string) => void; setSeen: Dispatch<SetStateAction<SeenLog | null>> }
+type SubscriptionOptions = { scopeKey: string; fightId: string | null; gm: boolean; setError: (message: string) => void; setSeen: Dispatch<SetStateAction<SeenLog | null>> }
 
-function useLogSubscription({ scopeKey, fightId, setError, setSeen }: SubscriptionOptions) {
+function useLogSubscription({ scopeKey, fightId, gm, setError, setSeen }: SubscriptionOptions) {
   const stop = useRef<(() => void) | null>(null)
   useEffect(() => () => { stop.current?.(); stop.current = null }, [scopeKey])
   useEffect(() => {
@@ -43,15 +43,15 @@ function useLogSubscription({ scopeKey, fightId, setError, setSeen }: Subscripti
     const [groupId, campaignId] = scopeKey.split('/')
     stop.current = subscribeCombatLog(db, { groupId, campaignId }, fightId,
       (update) => setSeen((previous) => nextLog(previous, scopeKey, fightId, update)),
-      () => setError('Could not follow the combat log.'))
-  }, [scopeKey, fightId, setError, setSeen])
+      () => setError('Could not follow the combat log.'), gm)
+  }, [scopeKey, fightId, gm, setError, setSeen])
 }
 
-/** One workspace listener. Keep following the last fight through its final End log. */
-export function useCombatLog(scope: CampaignScope | null, fightId: string | null, setError: (message: string) => void): CombatLogView {
+/** One workspace listener. Keep following the last fight through its final End log. The GM's also reads the GM's own log. */
+export function useCombatLog(scope: CampaignScope | null, fightId: string | null, setError: (message: string) => void, gm = false): CombatLogView {
   const scopeKey = scope ? `${scope.groupId}/${scope.campaignId}` : ''
   const [seen, setSeen] = useState<SeenLog | null>(null)
-  useLogSubscription({ scopeKey, fightId, setError, setSeen })
+  useLogSubscription({ scopeKey, fightId, gm, setError, setSeen })
   const shown = visibleLog(seen, scopeKey, fightId)
   const sessionKey = shown ? sessionOf(shown) : ''
   const finishCard = useCallback((id: string) => setSeen((current) => withoutCard(current, sessionKey, id)), [sessionKey])

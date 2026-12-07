@@ -3,57 +3,41 @@ import { lubecCurrentValue, lubecEffectiveHandle } from '../../../ruleSets/lubec
 import { locName } from '../../../ruleSets/lubec/gear/gearRules'
 import type { LubecWoundKind } from '../../../ruleSets/lubec/gear/gearRecord'
 import type { LubecArmorZone } from '../../fight/lubecNpcFightSummary'
-import { lubecCombatantRecord, type LubecCombatant } from '../../fight/lubecFightRequest'
-import { armorAtPart } from '../engine/attackFlow'
+import type { LubecCombatant } from '../../fight/lubecFightRequest'
+import { armorAtPart, hitQuality } from '../engine/attackFlow'
 import { lubecPartDistances } from '../engine/hitLocation'
-import { combatInputModifiers } from '../engine/inputModifiers'
-import type { CombatAttack, Combatant, CombatState } from '../engine/types'
+import type { CombatAttack, CombatState } from '../engine/types'
 import { SegmentRoll } from './AttackBar'
-import type { AttackAct, AttackCommands } from './attackCommands'
-import { combatFightCombatant, type CombatRosterRecords } from './combatFightCombatants'
+import type { AttackAct } from './attackCommands'
+import { combatFightCombatant } from './combatFightCombatants'
 import { CombatArmorDoll, CombatDoll } from './CombatDoll'
 import { LubecFightWearingContent } from '../../fight/LubecFightTargetContent'
-import { catchFacts, catchVerdict, checkAsk, checkVerdict, defenseVerdict, impactChips, stopWords, strengthTitle, woundBox, type WoundBoxWords } from './resultSequence'
+import { catchFacts, catchVerdict, checkAsk, checkVerdict, defenseVerdict, impactChips, isHidden, slamBox, slamChips, slamZoneWhy, stopWords, strengthTitle, woundBox, type WoundBoxWords } from './resultSequence'
 import { RollModeNote } from './RollModeNote'
 import { RollBar } from './RollBar'
 import { useAct } from './useAct'
 import { declaredLine, isRoundAttack } from '../engine/roundAttacks'
+import { combatantOf, half, nameOf, sheetOf, working, type StepControls, type StepProps } from './resultStepReads'
 
-/** What this viewer may do in the sequence: the steps they own, the GM's way to act for an absent player, and the commands. */
-export type StepControls = {
-  owns: (key: string) => boolean
-  isGm: boolean
-  commands: AttackCommands
-  onActFor: (key: string) => void
-  roster: CombatRosterRecords
-  fightId: string
-}
+export type { StepControls, StepProps } from './resultStepReads'
 
-export type StepProps = { state: CombatState; attack: CombatAttack; controls: StepControls | null; active: boolean }
-
-const nameOf = (state: CombatState, key: string): string => state.combatants.find((entry) => entry.key === key)!.name
-const combatantOf = (state: CombatState, key: string): Combatant => state.combatants.find((entry) => entry.key === key)!
 const lower = (part: string) => locName(part).toLowerCase()
-const half = (value: number) => Math.max(8, Math.min(92, value / 2))
-
-/** Whether this viewer works the step now: it is waiting, and they own (or act for) its combatant. */
-const working = (props: StepProps, key: string): props is StepProps & { controls: StepControls } => props.active && props.controls !== null && props.controls.owns(key)
 
 /** "Waiting for the GM to roll Roy's defense", as the mock-up says it, with the GM's way to act for an absent player. */
 type WaitProps = { state: CombatState; controls: StepControls | null; owner: string; what: string }
 
-function WaitWords({ state, owner, what }: Omit<WaitProps, 'controls'>) {
+export function WaitWords({ state, owner, what }: Omit<WaitProps, 'controls'>) {
   const combatant = combatantOf(state, owner)
   return <span className="plain-roll">{combatant.kind === 'npc' ? `Waiting for the GM to roll ${combatant.name}'s ${what}` : `Waiting for ${combatant.name} to roll`}</span>
 }
 
-function ActFor({ state, controls, owner }: Omit<WaitProps, 'what'>) {
+export function ActFor({ state, controls, owner, verb = 'Roll' }: Omit<WaitProps, 'what'> & { verb?: string }) {
   const combatant = combatantOf(state, owner)
   if (!controls?.isGm || combatant.kind !== 'character') return null
-  return <p className="note"><button type="button" className="linkish" onClick={() => controls.onActFor(owner)}>Away from the table? Roll for {combatant.name}</button></p>
+  return <p className="note"><button type="button" className="linkish" onClick={() => controls.onActFor(owner)}>Away from the table? {verb} for {combatant.name}</button></p>
 }
 
-function Waiting(props: WaitProps) {
+export function Waiting(props: WaitProps) {
   return <><WaitWords {...props} /><ActFor {...props} /></>
 }
 
@@ -62,13 +46,6 @@ export function Refusal({ refusal }: { refusal: string | null }) {
   return refusal ? <div className="notice hot" role="alert"><span>{refusal}</span></div> : null
 }
 
-/** The defender's sheet as this viewer can read it: Handle for the pool, Strength for the attacker. */
-function sheetOf(state: CombatState, key: string, controls: StepControls) {
-  const sheet = readableSheet(combatFightCombatant(combatantOf(state, key), controls.roster))
-  return sheet ? { sheet, modifiers: combatInputModifiers(sheet, { fightId: controls.fightId, round: state.round }) } : null
-}
-
-const readableSheet = (record: LubecCombatant | null) => (record ? lubecCombatantRecord(record)?.lubec : undefined)
 
 const handlePool = (state: CombatState, key: string, controls: StepControls): number | null => {
   const read = sheetOf(state, key, controls)
@@ -112,7 +89,7 @@ function DefenseSplit({ state, attack, controls, pool }: SplitProps) {
     <>
       <Refusal refusal={act.refusal} />
       <p className="say">Split your Handle for Defense against <b>{nameOf(state, attack.attackerKey)}</b>.</p>
-      <label className="fdcheck"><input type="checkbox" checked={full} onChange={(event) => setFull(event.target.checked)} /> Full Defense</label>
+      <label className="fdcheck"><input type="checkbox" checked={full} onChange={(event) => setFull(event.target.checked)} /> Full Defense <b className="fd10">+10</b></label>
       <RollBar value={value} tag="DEF" bonus={full} onMove={full ? undefined : move} controls={roll} />
     </>
   )
@@ -125,16 +102,28 @@ function DefenseLive(props: StepProps & { controls: StepControls }) {
   return <DefenseSplit state={props.state} attack={props.attack} controls={props.controls} pool={pool} />
 }
 
+/** The defender's roll on its bar, or for an NPC's maneuver Defense only who rolled it: the GM keeps the die and the number. */
+function DefenseRoll({ state, attack }: Pick<StepProps, 'state' | 'attack'>) {
+  const defense = attack.defense!
+  const defender = nameOf(state, attack.aim!.targetKey)
+  if (isHidden(defense)) return <p className="say"><b>{defender}</b> rolled {defense.full ? 'Full ' : ''}Defense against {nameOf(state, attack.attackerKey)}. The GM rolled it.</p>
+  return (
+    <>
+      <p className="say"><b>{defender}</b> kept {defense.amount} for {defense.full ? 'Full ' : ''}Defense against {nameOf(state, attack.attackerKey)}.</p>
+      <RollBar value={defense.value} tag="DEF" bonus={defense.full} roll={defense} controls={null} />
+      <RollModeNote roll={defense} kept={defense.roll} />
+    </>
+  )
+}
+
 function DefenseRolled({ state, attack }: Pick<StepProps, 'state' | 'attack'>) {
   const defense = attack.defense!
   const net = attack.net!
   return (
     <>
-      <p className="say"><b>{nameOf(state, attack.aim!.targetKey)}</b> kept {defense.amount} for {defense.full ? 'Full ' : ''}Defense against {nameOf(state, attack.attackerKey)}.</p>
-      <RollBar value={defense.value} tag="DEF" bonus={defense.full} roll={defense} controls={null} />
-      <RollModeNote roll={defense} kept={defense.roll} />
+      <DefenseRoll state={state} attack={attack} />
       <p className={`verdict ${defense.success ? 'ok' : 'bad'}`}>{defenseVerdict(defense)}</p>
-      <div className="chips"><dl className="chip"><dt>Attack Quality</dt><dd>{attack.roll!.quality}</dd></dl><span className="op">−</span><dl className="chip armor"><dt>Defense</dt><dd>{defense.removes}</dd></dl><span className="op">=</span><dl className="chip on"><dt>Left</dt><dd>{net}</dd></dl></div>
+      <div className="chips"><dl className="chip"><dt>Attack Quality</dt><dd>{hitQuality(attack)}</dd></dl><span className="op">−</span><dl className="chip armor"><dt>Defense</dt><dd>{defense.removes}</dd></dl><span className="op">=</span><dl className="chip on"><dt>Left</dt><dd>{net}</dd></dl></div>
       <StopWords attack={attack} />
     </>
   )
@@ -308,7 +297,7 @@ export function LocationStep(props: StepProps) {
   return <LocationLayout landing={landing.start} part={part} distances={lubecPartDistances(landing.start)} reach={props.attack.net!} guard={guard} onPick={null}>{words}</LocationLayout>
 }
 
-function StrengthControl({ at, ...props }: StepProps & { at: number }) {
+export function StrengthControl({ at, ...props }: StepProps & { at: number }) {
   const act = useAct()
   const attacker = props.attack.attackerKey
   if (!working(props, attacker)) return <Waiting state={props.state} controls={props.controls} owner={attacker} what="Strength" />
@@ -336,10 +325,12 @@ function StrengthBar(props: StepProps) {
   )
 }
 
-function ImpactChips({ attack }: { attack: CombatAttack }) {
+type Chip = { term: string; value: string; op: string; cls: string }
+
+function ImpactChips({ attack, chips }: { attack: CombatAttack; chips?: Chip[] }) {
   return (
     <div className="impact">
-      {impactChips(attack.impact!, attack.strength?.roll ?? null).map((chip) => (
+      {(chips ?? impactChips(attack.impact!, attack.strength?.roll ?? null)).map((chip) => (
         <Fragment key={chip.term}>{chip.op ? <span className="op">{chip.op}</span> : null}<dl className={`chip ${chip.cls}`}><dt>{chip.term}</dt><dd>{chip.value}</dd></dl></Fragment>
       ))}
     </div>
@@ -406,6 +397,37 @@ export function CheckStep(props: StepProps) {
       <CheckBar {...props} />
       <CheckVerdict attack={props.attack} />
       <ActFor state={props.state} controls={props.controls} owner={target} />
+    </>
+  )
+}
+
+/** Where the takedown leaves both: a Trip / Throw's thrower standing; a Tackle's tackler on top, or both down unheld when no hand could hold. */
+function slamDown(attack: CombatAttack, target: string, attacker: string) {
+  if (attack.frozen!.choice.maneuver !== 'tackle') return <><b>{target}</b> is taken down, unheld. <b>{attacker}</b> stays standing.</>
+  return tackledOnTop(attack) ? <><b>{target}</b> is taken down with <b>{attacker}</b> on top.</> : <><b>{target}</b> and <b>{attacker}</b> are both down, unheld.</>
+}
+
+/** A Tackle whose grip took a hold: the tackler lands on top. */
+const tackledOnTop = (attack: CombatAttack): boolean => Boolean(attack.maneuver?.hold?.level)
+
+/** S4's d10 for the side the fall lands on: odd left, even right. */
+const sideWords = (side: number): string => `Landing side: d10 ${side}, ${side % 2 ? 'odd: the left hand' : 'even: the right hand'}.`
+
+/**
+ * A takedown's Slam (R4.3, R6.2): the target's Blunt armor at one zone comes off the raw Impact once, and the number
+ * left reads one row. No hit location; the target is down and nobody holds them, and the thrower stays standing.
+ */
+export function SlamStep({ state, attack }: StepProps) {
+  const slam = attack.maneuver!.slam!
+  const box = slamBox(attack)
+  const target = nameOf(state, attack.aim!.targetKey)
+  return (
+    <>
+      <p className="check-why">{slamZoneWhy(slam)}</p>
+      <ImpactChips attack={attack} chips={slamChips(slam)} />
+      {slam.side === null ? null : <p className="say">{sideWords(slam.side)}</p>}
+      <div className="wound"><div className="wh"><span>{box.head}</span><WoundTags box={box} /></div><div className="wb"><b>{box.title}</b> {box.body}</div></div>
+      <p className="say slam-down">{slamDown(attack, target, nameOf(state, attack.attackerKey))}</p>
     </>
   )
 }

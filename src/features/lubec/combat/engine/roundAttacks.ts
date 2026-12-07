@@ -3,6 +3,8 @@ import { aimRequests } from './attackAim'
 import type { CombatLog } from './combatFeedback'
 import type { CombatEntropy } from './commandEntropy'
 import { requireGm, requireLiveContext } from './context'
+import { chokeSavesWaiting } from './chokeSaves'
+import { withChokesDue } from './chokes'
 import { combatAttackers } from './declare'
 import { withMovementRequests } from './movement'
 import type { CombatWound } from '../woundTypes'
@@ -85,9 +87,13 @@ export function withRoundFlow(plan: CombatPlan, entropy: CombatEntropy): CombatP
   const { state } = plan.fight
   const attacker = nextAttacker(state)
   if (attacker) return { ...plan, fight: { ...plan.fight, state: opened(state, attacker, entropy) }, logs: [...plan.logs, turnLog(attacker)] }
-  const ending = endingOf(state)
-  const next = nextRound(state, ending, entropy)
-  return { ...plan, fight: { ...plan.fight, state: next }, logs: [...plan.logs, ...countdownLogs(ending), { event: `Round ${next.round}, Movement.`, actor: null }] }
+  // A GC4 Body Save triggered at the last round's end is rolled before this one ends, so its countdown starts on time.
+  if (chokeSavesWaiting(state)) return plan
+  // A choke falling due lands before the round's end is read, so its wound's rounds are watched like any other.
+  const choked = withChokesDue(state, entropy)
+  const ending = endingOf(choked.state)
+  const next = nextRound(choked.state, ending, entropy)
+  return { ...plan, fight: { ...plan.fight, state: next }, logs: [...plan.logs, ...choked.logs, ...countdownLogs(ending), { event: `Round ${next.round}, Movement.`, actor: null }] }
 }
 
 /** The GM moves on from a round attack's Results; the round flow then opens the next turn or round. */

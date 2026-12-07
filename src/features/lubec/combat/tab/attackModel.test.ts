@@ -7,10 +7,10 @@ import { describe, expect, it } from 'vitest'
 import { parseLubecGear } from '../../../ruleSets/lubec/gear/gearRecord'
 import { lubecCharacterSheet } from '../../../ruleSets/lubec/sheetFixtures'
 import { makeLubecDirectEntryCharacter } from '../../../ruleSets/lubec/directEntry'
-import { LUBEC_FISTICUFFS_ID } from '../../fight/lubecFightRequest'
+import { LUBEC_FISTICUFFS_ID, LUBEC_MANEUVER_ID } from '../../fight/lubecFightRequest'
 import type { CombatAttack, Combatant, CombatFrozenAim, CombatState } from '../engine/types'
 import { attackSegments, attackSum, barPercent, completeAim, defaultAttack, defaultWeapon, initialDraft, labelPlace, outcomeClass, rollText, sameAim, segmentMiddle, withDefense, withWeapon } from './attackDraft'
-import { attackWindowModel, heldAim, rollReady, windowReading } from './attackWindowModel'
+import { attackWindowModel, heldAim, rollReady, windowReading, withOpenAttack } from './attackWindowModel'
 import { attackLine, attackVerdict, bandLabel, combatantName, controlsAttacker, isThrow, missWords, pairWords, pressedBand, waitsOnGm } from './attackWords'
 import { combatFightCombatant, NO_ROSTER } from './combatFightCombatants'
 
@@ -51,7 +51,7 @@ describe('the draft', () => {
 
   it('is an aim only once complete, and compares aims whatever their key order', () => {
     expect(completeAim({ ...aim, attackId: null })).toBeNull()
-    expect(completeAim(aim)).toBe(aim)
+    expect(completeAim(aim)).toEqual(aim)
     expect(sameAim({ defense: aim.defense, attackId: 'throw', weaponItemId: 'Dodgeball', targetKey: 'npc:roy' }, aim)).toBe(true)
     expect(sameAim(null, aim)).toBe(false)
   })
@@ -103,7 +103,7 @@ describe('the window model', () => {
   it('uses the frozen numbers for the aim the table holds and the sheet for a new one', () => {
     expect(heldAim(attack(), aim)).toBe(true)
     expect(heldAim(attack({ frozen: null }), aim)).toBe(false)
-    expect(windowReading(attack(), aim, record().lubec, { fightId: 'f', round: 0 }, false)).toEqual({ handle: 46, skill: null, total: 46, ranged: true })
+    expect(windowReading(attack(), aim, record().lubec, { fightId: 'f', round: 0 }, false)).toMatchObject({ handle: 46, skill: null, total: 46, ranged: true })
     expect(windowReading(attack(), null, record().lubec, { fightId: 'f', round: 0 }, false)).toBeNull()
     expect(windowReading(attack(), { ...aim, weaponItemId: 'gone' }, record().lubec, { fightId: 'f', round: 0 }, false)).toBeNull()
   })
@@ -135,6 +135,20 @@ describe('the window model', () => {
     const fresh = attackWindowModel(input(attack({ range: { band: 'short', modifier: 10 } }), { ...aim, targetKey: 'npc:nobody', defense: null }))
     expect(fresh).toMatchObject({ held: false, range: null, target: null })
     expect(attackWindowModel(input(attack(), { ...aim, attackId: null as unknown as string }))).toMatchObject({ aim: null, reading: null, split: null })
+  })
+
+  it('picks Break Free when a held fighter with both arms pinned turns to Maneuver, the one use the hold leaves open, so Declare can split it', () => {
+    const fresh = attack({ frozen: null, grantId: null })
+    const pair = { id: 'p', kind: 'clinch' as const, holderKey: roy.key, heldKey: wayne.key, level: 5, row: 'C3', holderHands: ['left' as const, 'right' as const], pinned: ['left' as const, 'right' as const] }
+    const held = { ...input(fresh), state: { ...state(fresh), round: 1, phase: 'declare' as const, pairs: [pair] } }
+    const draft = withOpenAttack({ ...aim, weaponItemId: LUBEC_MANEUVER_ID, attackId: null }, held.sheet, attackWindowModel(held))
+    expect(draft.attackId).toBe('breakFree')
+    expect(attackWindowModel({ ...held, draft }).split).not.toBeNull()
+    // With an arm free, a Trip / Throw at the Holder is open too: nothing is picked for the fighter.
+    const armFree = { ...held, state: { ...held.state, pairs: [{ ...pair, level: 3, row: 'C2a', holderHands: ['left' as const], pinned: ['right' as const] }] } }
+    expect(withOpenAttack({ ...aim, weaponItemId: LUBEC_MANEUVER_ID, attackId: null }, held.sheet, attackWindowModel(armFree)).attackId).toBeNull()
+    // Unheld, Maneuver opens Disarm, Clinch and Trip / Throw: nothing is picked for the fighter.
+    expect(withOpenAttack({ ...aim, weaponItemId: LUBEC_MANEUVER_ID, attackId: null }, held.sheet, attackWindowModel(input(fresh))).attackId).toBeNull()
   })
 
   it('reads a target on the ground from the fight\'s public summary when the viewer has no sheet for them', () => {

@@ -10,7 +10,7 @@ import type { LubecValueName } from './sheet'
 // rolled-amount dice never ask it.
 
 /** What kind of roll is being made. Every kind but `save` is a Check; attacks and Defense are Physical Checks. */
-export type LubecRollKind = 'check' | 'save' | 'attack' | 'defense' | 'strength-impact' | 'retention' | 'stand' | 'initiative' | 'evasion'
+export type LubecRollKind = 'check' | 'save' | 'attack' | 'defense' | 'strength-impact' | 'maneuver-strength' | 'retention' | 'stand' | 'initiative' | 'evasion'
 
 /** A narrow kind of action the roll is, which a task-scoped mode or penalty reads. */
 export const LUBEC_ROLL_ACTIONS = ['precise-work', 'visually-precise', 'ranged', 'grapple-climb', 'punch', 'throw'] as const

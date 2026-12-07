@@ -20,25 +20,26 @@ export function LockedDefenseLine({ against }: { against: string | null }) {
   return <div className="defense-lines"><div className="defrow"><span className="defchip">DEF 1</span><span className="label">against</span><b>{against}</b></div></div>
 }
 
-type AskProps = { target: LubecCombatant; reading: AttackSum; range: CombatAttackRange | null; evasion?: number; segments: AttackSegments }
+type AskProps = { target: LubecCombatant; reading: AttackSum; range: CombatAttackRange | null; evasion?: number; segments: AttackSegments; release?: boolean }
 
 /** "Roll to hit Roy Carver." beside the pool's sum, as the mock-up's ask row has them. */
-export function AttackAsk({ target, reading, range, evasion = 0, segments }: AskProps) {
+export function AttackAsk({ target, reading, range, evasion = 0, segments, release = false }: AskProps) {
+  const name = lubecCombatantFace(target).name
   return (
     <div className="ask-row">
-      <p className="ask">Roll to hit {lubecCombatantFace(target).name}.</p>
+      <p className="ask">{release ? `Let go of ${name}: no roll.` : `Roll to hit ${name}.`}</p>
       <span className="effective"><span className="sum">{attackSum(reading, range, evasion)} <b>{segments.defense + segments.attackNumber}</b></span></span>
     </div>
   )
 }
 
-type DefenseProps = { draft: AttackDraft; segments: AttackSegments; opponents: readonly Combatant[]; total: number; onDraft: (draft: AttackDraft) => void }
+type DefenseProps = { draft: AttackDraft; segments: AttackSegments; opponents: readonly Combatant[]; against: string | null; total: number; onDraft: (draft: AttackDraft) => void }
 
 /** "Add a Defense line" while the attack has more than 20 to give; there is never a second line. */
-function AddDefenseLine({ draft, segments, total, onDraft }: DefenseProps) {
-  if (segments.attackWidth <= 20) return null
-  // A split exists only for a complete aim, so the line first guards against its target.
-  return <p className="note defense-add"><button type="button" className="linkish" onClick={() => onDraft(withDefense(draft, 20, total, draft.targetKey!))}>Add a Defense line</button></p>
+function AddDefenseLine({ draft, segments, against, total, onDraft }: DefenseProps) {
+  if (segments.attackWidth <= 20 || against === null) return null
+  // The line first guards against the target, when it may name them.
+  return <p className="note defense-add"><button type="button" className="linkish" onClick={() => onDraft(withDefense(draft, 20, total, against))}>Add a Defense line</button></p>
 }
 
 type SelectProps = { against: string; opponents: readonly Combatant[]; onAgainst: (key: string) => void }

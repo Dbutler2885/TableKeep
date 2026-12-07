@@ -55,6 +55,13 @@ describe('attackBadge', () => {
     expect(attackBadge(table, 'tommy', 'wayne')).toBeNull()
     expect(attackBadge(table, 'ann', 'wayne')).toBeNull()
   })
+
+  it('marks a holder\'s Release as letting go, which is no attack, and names no ATK for it', () => {
+    const release = { choice: { name: 'Release', maneuver: 'release' }, weaponName: 'Release', attack: 20 } as unknown as CombatFrozenAim
+    const table = state([person('dale', 'Dale', attack('wayne', [], release))])
+    expect(attackBadge(table, 'dale', 'wayne')).toBe('Lets go of you')
+    expect(aimedText(table, attack('wayne', [], release), 'wayne')).toBe('has declared a Release.')
+  })
 })
 
 describe('the Declare waits', () => {

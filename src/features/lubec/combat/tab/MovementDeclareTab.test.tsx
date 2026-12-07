@@ -334,13 +334,15 @@ describe('Declare', () => {
 
   it('declares Full Defense: no attack, the whole pool on one named line with its +10 on the bar', async () => {
     show('player', 'wayne-uid', fightAfter(...declaring()))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense +10' }))
     expect(screen.getByText('Put all of your Handle on Defense.')).toBeTruthy()
-    expect(screen.getByText('+10')).toBeTruthy()
+    // R6.3: the +10 is on the Full Defense control itself, and on the bar's line.
+    expect(screen.getAllByText('+10')).toHaveLength(2)
+    expect(document.querySelector('.allocation-label .fd10')).toBeTruthy()
     expect(document.querySelector('.dim')).toBeTruthy()
     fireEvent.click(button('Declare Full Defense'))
     await waitFor(() => expect(sentOf('declare')[0].payload).toEqual({ type: 'declare', full: true, against: ROY, aim: { weaponItemId: 'ball', attackId: 'throw' } }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense +10' }))
     expect(button('Declare')).toBeTruthy()
   })
 
@@ -392,7 +394,7 @@ describe('Declare', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Roy Carver/ }))
     const uses = within(document.querySelector('.win-grid') as HTMLElement).queryAllByRole('radio').filter((entry) => entry.classList.contains('mode'))
     if (uses[0]) fireEvent.click(uses[0])
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense +10' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Defense against' }), { target: { value: ROY } })
     fireEvent.click(button('Declare Full Defense'))
     await waitFor(() => expect(sentOf('declare')[0].payload).toMatchObject({ full: true, against: ROY, aim: { weaponItemId: 'knife' } }))
@@ -406,7 +408,7 @@ describe('Declare', () => {
     mocks.roster = { characters: [holding()], npcs: [{ npc: royNpc, sheet: royRecord() }] }
     show('player', 'wayne-uid', fightAfter(...declaring()))
     expect(screen.queryByRole('button', { name: 'Declare' })).toBeNull()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Full Defense +10' }))
     expect(screen.getByText('Handle 46 =')).toBeTruthy()
     expect(screen.getByText('Wayne Gardner: a Walkie-talkie in the left hand and a Box in the right hand.')).toBeTruthy()
     fireEvent.click(button('Declare Full Defense'))
@@ -437,7 +439,7 @@ describe('Evasive Movement', () => {
 
   it('offers Evasive with its cost, and sends it', async () => {
     show('player', 'wayne-uid', fightAfter(...rolled))
-    expect(radio(/^Evasive/).textContent).toBe('EvasiveUses your action: no attack this round. Roll Speed; a success makes ranged attacks at you harder.')
+    expect(radio(/^Evasive/).textContent).toBe('EvasiveUses your action: no attack and no Defense this round. Roll Speed; a success makes ranged attacks at you harder.')
     fireEvent.click(radio(/^Evasive/))
     fireEvent.click(button('Confirm movement'))
     await waitFor(() => expect(sentOf('move')[0].payload).toMatchObject({ choice: 'evade', pickup: null }))
@@ -461,11 +463,11 @@ describe('Evasive Movement', () => {
     expect((radio(/^Run/) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('shows the Speed roll in the turn order, and keeps the evader to Full Defense when they declare', () => {
+  it('shows the Speed roll in the turn order, and skips the evader\'s Declare: no attack and no Defense', () => {
     show('player', 'wayne-uid', fightAfter(...moved(evade), { type: 'settleMovement', dice: { evasion: 47 } }))
     expect(rail('Turn order').getByText(/Evasive −20/)).toBeTruthy()
-    expect(screen.getByText(/No attack this round: declare Full Defense against one person/)).toBeTruthy()
-    expect(button('Declare Full Defense')).toBeTruthy()
+    expect(rail('Declarations').getByText('Evasive')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Declare Full Defense' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Declare' })).toBeNull()
   })
 })
@@ -488,7 +490,7 @@ it('offers a down player Stay down and Stand, disables Run/Evasive, and sends th
 
 it.each([
   [true, [30], 'Standing: Movement spent. Speed 52, rolled 30.'],
-  [false, [80, 90], 'Still down: Movement, Action and Defense spent. Speed 52, rolled 80, 90.'],
+  [false, [80, 90], 'Standing after a failed Check: Movement, Action and Defense spent, +1 Stress. Speed 52, rolled 80, 90.'],
 ])('tells a player who tried to stand how it went (stood: %s)', (success, dice, words) => {
   currentWayne = () => { const record = wayne(); record.lubec.effects = [{ id: 'down', name: 'Knocked down', cause: 'Sweep', steps: [{ modifiers: [], labels: [], until: 'combat-end', restrictions: [{ kind: 'down' }] }] }]; return record }
   const live = fightAfter(...rolled)
@@ -501,7 +503,7 @@ it.each([
 
 it('says nothing about standing to a player who has not tried', () => {
   show('player', 'wayne-uid', fightAfter(...rolled))
-  expect(screen.queryByText(/^(Standing|Still down):/)).toBeNull()
+  expect(screen.queryByText(/^Standing/)).toBeNull()
 })
 
 it('lets the GM advance an all-unconscious skipped round explicitly', async () => {
@@ -516,15 +518,40 @@ it('lets the GM advance an all-unconscious skipped round explicitly', async () =
 
 const downCard = () => [{ id: 'down', name: 'Knocked down', cause: 'Sweep', steps: [{ modifiers: [], labels: [], until: 'combat-end' as const, restrictions: [{ kind: 'down' as const }] }] }]
 
-it('says on a down player\'s Stay down that it means no attack from the ground', () => {
+it('refuses Stand before any roll to a down player who can only crawl, in the picker and for the GM\'s NPC', () => {
+  const crawl = { id: 'crawl', name: 'Shattered shin', cause: 'Bat', steps: [{ modifiers: [], labels: [], restrictions: [{ kind: 'crawl-only' as const }] }] }
+  currentWayne = () => { const record = wayne(); record.lubec.effects = [...downCard(), crawl]; return record }
+  const downRoy = () => { const record = royRecord(); record.lubec.effects = [...downCard(), crawl]; return record }
+  mocks.roster = { characters: [currentWayne()], npcs: [{ npc: royNpc, sheet: downRoy() }] }
+  show('player', 'wayne-uid', fightAfter(...rolled))
+  expect((radio(/^Stand/) as HTMLButtonElement).disabled).toBe(true)
+  expect(radio(/^Stand/).textContent).toContain('Crawl only without help (Shattered shin)')
+  cleanup()
+  show('gm', 'gm', fightAfter(...rolled))
+  const options = (screen.getByRole('combobox', { name: 'Roy Carver movement' }) as HTMLSelectElement).options
+  expect([...options].map((option) => option.text)).not.toContain('Stand')
+})
+
+it('says on a down player\'s Stay down what they can still attack from the ground', () => {
   currentWayne = () => { const record = wayne(); record.lubec.effects = downCard(); return record }
   mocks.roster = { characters: [currentWayne()], npcs: [{ npc: royNpc, sheet: royRecord() }] }
   show('player', 'wayne-uid', fightAfter(...rolled))
-  expect(radio(/^Stay down/).textContent).toBe('Stay downNo attack from the ground this round.')
+  expect(radio(/^Stay down/).textContent).toBe('Stay downFrom the ground you can shoot or throw at someone standing, and fight anyone else on the ground.')
 })
 
-it('keeps a fighter on the ground, with only standing opponents, to Full Defense when they declare', () => {
+it('lets a fighter on the ground throw at someone standing, and closes the knife with why', () => {
   currentWayne = () => { const record = wayne(); record.lubec.effects = downCard(); return record }
+  mocks.roster = { characters: [currentWayne()], npcs: [{ npc: royNpc, sheet: royRecord() }] }
+  show('player', 'wayne-uid', fightAfter(...declaring()))
+  expect(screen.queryByText(/Nobody they can attack from the ground/)).toBeNull()
+  expect(button('Declare')).toBeTruthy()
+  const knifeCard = screen.getByText('Knife').closest('button')!
+  expect(knifeCard.disabled).toBe(true)
+  expect(knifeCard.textContent).toContain('Out of reach from the ground')
+})
+
+it('keeps a fighter on the ground, with nothing ranged and only standing opponents, to Full Defense when they declare', () => {
+  currentWayne = () => { const record = kid('wayne', 'Wayne Gardner', 'wayne-uid', [knife]); record.lubec.effects = downCard(); return record }
   mocks.roster = { characters: [currentWayne()], npcs: [{ npc: royNpc, sheet: royRecord() }] }
   show('player', 'wayne-uid', fightAfter(...declaring()))
   expect(screen.getByText(/Nobody they can attack from the ground: declare Full Defense against one person/)).toBeTruthy()
@@ -544,7 +571,8 @@ it('keeps the GM\'s Stand for a down NPC while the GM chooses for an away player
   )
   const view = render(tree(fightAfter(...rolled)))
   const options = (screen.getByRole('combobox', { name: 'Roy Carver movement' }) as HTMLSelectElement).options
-  expect([...options].map((option) => option.text)).toEqual(['Stay down (no attack)', 'Stand', 'Pick up', 'Leave the fight'])
+  expect([...options].map((option) => option.text)).toEqual(['Stay down', 'Stand', expect.stringMatching(/^Pick up: /), 'Leave the fight'])
+  expect(options[2].text).toBe('Pick up: Dodgeball')
   fireEvent.change(screen.getByRole('combobox', { name: 'Roy Carver movement' }), { target: { value: 'stand' } })
   fireEvent.click(button('Away: choose for Wayne Gardner'))
   fireEvent.click(radio(/^Move or stay/))

@@ -7,15 +7,24 @@ import { lubecWoundTable } from '../../../ruleSets/lubec/woundTables'
 import { readDodgeballRow } from './attackRow'
 import { readTableRow } from './attackTableRow'
 import { settleCombatAttack } from './settlement'
+import { toContest } from './maneuvers'
+import { isDown } from './grounded'
 import type { CombatAttack, CombatAttackOutcome, CombatFight, CombatFrozenAim, CombatImpact, CombatLanding, CombatState } from './types'
 
 export const tens = (value: number): number => Math.floor(value / 10)
 export const pad = (value: number): string => String(value).padStart(2, '0')
 export const signed = (value: number): string => (value < 0 ? `−${-value}` : `+${value}`)
 
+/**
+ * The start table a hit lands on: a kick or blunt swing at a target on the ground uses its grounded table,
+ * read from the target's posture as the hit location is determined, whether or not anyone holds them.
+ */
+export const landingTable = (frozen: CombatFrozenAim, targetDown: boolean): string =>
+  (targetDown && frozen.choice.groundedStart ? frozen.choice.groundedStart : frozen.choice.start)
+
 /** The app rolls where an unstopped hit lands: d100 on the attack's start table, then d10 for a paired part's side. */
-export function rollLanding(frozen: CombatFrozenAim, entropy: CombatEntropy): CombatLanding {
-  const table = frozen.choice.start
+export function rollLanding(frozen: CombatFrozenAim, entropy: CombatEntropy, targetDown = false): CombatLanding {
+  const table = landingTable(frozen, targetDown)
   const startRoll = entropy.die('landing', 100)
   const region = lubecStartRegion(table, startRoll)
   const sideRoll = lubecPairedRegion(region) ? entropy.die('side', 10) : null
@@ -27,9 +36,16 @@ export const stepRequest = (combatantKey: string, action: CombatPendingAction['a
 
 /** An unstopped hit goes to its landing, with `net` quality left as reach. */
 export function toLocation(state: CombatState, attack: CombatAttack, net: number, entropy: CombatEntropy): CombatState {
-  const landing = rollLanding(attack.frozen!, entropy)
+  // A maneuver lands nowhere: what Quality is left goes to its Strength contest (R3.2).
+  if (attack.frozen!.choice.maneuver) return toContest(state, attack, net)
+  const struck = state.combatants.find((entry) => entry.key === attack.aim!.targetKey)
+  const targetDown = struck ? isDown(struck) : false
+  const landing = rollLanding(attack.frozen!, entropy, targetDown)
   return { ...state, attack: { ...attack, step: 'location', net, landing }, pendingActions: stepRequest(attack.attackerKey, 'location') }
 }
+
+/** The Quality a hit carries into Defense: a Human Shield hit is Quality 0, whatever the missed roll was (R5.1). */
+export const hitQuality = (attack: CombatAttack): number => (attack.shield ? 0 : attack.roll!.quality!)
 
 /** The sequence ends: the object still in flight lands on the Floor, and nothing waits any more. */
 export const closeAttack = (state: CombatState, attack: CombatAttack, outcome: CombatAttackOutcome): CombatState =>
