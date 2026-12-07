@@ -133,6 +133,9 @@ describe('the role menus', () => {
     expect(() => declare(wayne, ROY, { aim: { ...maneuver(HERO, 'disarm'), targetItemId: 'sock' } })).toThrow('Roy is in a hold: Tighten, Release or Attack.')
     expect(declare(wayne, ROY, { aim: maneuver(HERO, 'release') }).plan.fight.state.combatants.find((entry) => entry.key === ROY)!.declaration).toMatchObject({ aim: { attackId: 'release' } })
     expect(declare(wayne, ROY, { full: true, against: HERO }).plan.fight.state.combatants.find((entry) => entry.key === ROY)!.declaration).toMatchObject({ full: true })
+    // The window sends its draft's use along with Full Defense; a Punch no hand can make leaves the pool at Handle.
+    const guarded = (extra: object) => declare(wayne, ROY, { full: true, against: HERO, ...extra }).plan.fight.state.combatants.find((entry) => entry.key === ROY)!.declaration
+    expect(guarded({ aim: { weaponItemId: 'fisticuffs', attackId: 'punch' } })).toEqual(guarded({}))
   })
 
   it('keeps Held from Running, moving evasively, Standing or Leaving, and lets the holder Punch with a free hand at Disadvantage', () => {

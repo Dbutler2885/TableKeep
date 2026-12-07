@@ -12,6 +12,7 @@ import type { CombatAttack, Combatant, CombatState } from '../engine/types'
 import { AttackBar, AttackScale, SegmentRoll } from './AttackBar'
 import type { AttackCommands, DeclarePick } from './attackCommands'
 import { attackSum, initialDraft, labelPlace, segmentMiddle, withDefense, withHeldItem, withWeapon, type AttackDraft } from './attackDraft'
+import { useKeptInside } from './keptInside'
 import { DisarmItemPicker } from './DisarmItemPicker'
 import { attackWindowModel, lineAgainstOf, postureTargets, withOpenAttack, type AttackReading, type AttackWindowModel } from './attackWindowModel'
 import { holdNotice, outsiderNotice } from './attackNotices'
@@ -127,6 +128,7 @@ const FullCheck = ({ full, onFull, refused = null }: { full: boolean; onFull: (f
 /** Full Defense on the bar: the whole pool as one hatched Defense line, its +10 shown only here. */
 function FullDefenseBar({ total, controls }: { total: number; controls: ReactNode }) {
   const place = labelPlace(0, total)
+  const kept = useKeptInside<HTMLSpanElement>(place.left)
   return (
     <>
       <div className="roll-controls">{controls}</div>
@@ -137,7 +139,7 @@ function FullDefenseBar({ total, controls }: { total: number; controls: ReactNod
         <div className="effective-edge" style={{ left: `${total}%` }} />
       </div>
       <div className="allocation-labels">
-        <span className={`allocation-label defense ${place.edge}`} style={{ left: `${place.left}%` }}><small>DEF 1</small><strong>{total}</strong><b className="fd10">+10</b></span>
+        <span ref={kept} className={`allocation-label defense ${place.edge}`} style={{ left: `${place.left}%` }}><small>DEF 1</small><strong>{total}</strong><b className="fd10">+10</b></span>
       </div>
     </>
   )

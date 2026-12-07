@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 
 import type { CombatCalled } from '../engine/combatModes'
 import type { CombatAttackRoll } from '../engine/types'
 import { barPercent, labelPlace, outcomeClass, rollText, type AttackSegments } from './attackDraft'
+import { useKeptInside } from './keptInside'
 
 const SCALE = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
 
@@ -49,7 +50,8 @@ type LabelProps = { kind: 'attack' | 'defense'; from: number; width: number; tag
 
 function BarLabel({ kind, from, width, tag, value }: LabelProps) {
   const place = labelPlace(from, width)
-  return <span className={`allocation-label ${kind} ${place.edge}`} style={{ left: `${place.left}%` }}><small>{tag}</small><strong>{value}</strong></span>
+  const kept = useKeptInside<HTMLSpanElement>(place.left)
+  return <span ref={kept} className={`allocation-label ${kind} ${place.edge}`} style={{ left: `${place.left}%` }}><small>{tag}</small><strong>{value}</strong></span>
 }
 
 function AttackValue({ segments, roll }: { segments: AttackSegments; roll: CombatAttackRoll | null | undefined }) {
@@ -122,7 +124,8 @@ function CalledPick({ called, onCall, side, disabled }: { called: CombatCalled |
 
 export function SegmentRoll({ at, label, disabled, onRoll, call = false }: SegmentRollProps) {
   const [called, setCalled] = useState<CombatCalled | null>(null)
-  const button = <button className="segment-roll" type="button" style={{ left: `${at}%` }} disabled={disabled} onClick={() => onRoll(called)}>{label}</button>
+  const kept = useKeptInside<HTMLButtonElement>(at)
+  const button = <button ref={kept} className="segment-roll" type="button" style={{ left: `${at}%` }} disabled={disabled} onClick={() => onRoll(called)}>{label}</button>
   if (!call) return button
   // The pick sits on the far side of the bar from the button, so the two never meet.
   return <>{button}<CalledPick called={called} onCall={setCalled} side={at > 50 ? 'left' : 'right'} disabled={disabled} /></>

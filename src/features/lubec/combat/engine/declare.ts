@@ -1,6 +1,6 @@
 import { combatSkipsStages } from './inputs'
 import { lubecEffectiveHandle } from '../../../ruleSets/lubec/derivations'
-import { freeze, readCombatAim, readingFor, requireAimPeople, requireDefenseLine, requireHoldAllows } from './attackAim'
+import { freeze, readCombatAim, readingFor, requireAimPeople, requireDefenseLine, requireHoldAllows, readingOrNull } from './attackAim'
 import { fullDefenseRefusal, pairOf } from './pairs'
 import { clampHandle } from './attackMath'
 import { attackRepair, combatantOf, combatSheetOf } from './attackParty'
@@ -91,10 +91,15 @@ function canonicalSheet(state: CombatState, declarer: Combatant, records: Parame
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 
-/** The pool Full Defense puts on its one line: the chosen weapon's attack Handle, as the window sums it, otherwise Handle itself. */
+/**
+ * The pool Full Defense puts on its one line: the chosen weapon's attack Handle, as the window sums it, otherwise Handle
+ * itself. Full Defense makes no attack, so a use the fighter cannot make now (no free hand, a hand that cannot grip) is
+ * no refusal: the pool is Handle.
+ */
 function fullPool(fight: CombatFight, record: CombatSheet, raw: unknown, fightId: string): number {
   const { weaponItemId, attackId } = (raw ?? {}) as Record<string, unknown>
-  if (isText(weaponItemId) && isText(attackId)) return readingFor(record, { targetKey: '', weaponItemId, attackId, defense: null }, fight, fightId, true).total
+  const reading = isText(weaponItemId) && isText(attackId) ? readingOrNull(record, { targetKey: '', weaponItemId, attackId, defense: null }, fight, fightId, true) : null
+  if (reading) return reading.total
   return clampHandle(lubecEffectiveHandle(record.sheet, combatInputModifiers(record.sheet, { fightId, round: fight.state.round }))!)
 }
 
