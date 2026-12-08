@@ -508,6 +508,7 @@ Skill bonuses never stack: if you have two skills that fit, use the better one.
 | Shooting a firearm | Firearms (Expert, +15) |
 | Throwing | Throwing Arm (Expert, +15) |
 | Slingshot or bow | Slingshot / Archery (Expert, +15) |
+| Grappling move: Clinch, Tackle, Trip / Throw, Pin / Mount, Tighten, Break Free, Disarm | Boxing (Expert, +15), Scrapping (Trained, +10), Athletics (Trained, +10) |
 
 Boxing needs Scrapping or Athletics first.
 Firearms needs Hunting first.
@@ -2175,7 +2176,7 @@ Nothing about it happens at the same time as anyone else's action: it settles co
 | Pin / Mount | Get on top of an opponent who is already down and unheld: you are **Top** and they are **Bottom** |
 | Tighten | As Holder or Top, add to the Hold Level of your hold |
 | Break Free | As Held or Bottom, lower the Hold Level, and end or reverse the hold |
-| Release | As Holder or Top, let go |
+| Release | As Holder or Top, let go, with no roll |
 | Disarm | Knock one held weapon or stack out of an opponent's hands onto the Floor |
 
 A Holder can also Tackle or Trip / Throw the fighter they hold.
@@ -2185,7 +2186,8 @@ Being knocked down is not a hold: nobody holds you down unless they pinned or ta
 
 ### The grappling roll
 
-Every grappling move uses the same roll.
+Every grappling move except Release uses the same roll.
+Release rolls nothing (see "Tighten and Release").
 
 1. **Handle.** Roll your attack Handle as for any attack (see "The attack roll and Quality"). It hits strictly under your attack number, and the Quality is the kept roll's tens digit, or your attack number's tens digit on a successful double.
 2. **Defense.** If the target has a Defense line against you, they roll it as usual: a success takes its tens digit plus 1 off the Quality, and a failure takes off nothing. If 0 or less is left, the move stops here and nobody rolls Strength. A hit with Quality 0 and no Defense stops here too.
@@ -2199,9 +2201,9 @@ Break Free is the one exception: the fighter holding you rolls no Strength, so i
 
 - A grappling move adds no weapon Impact and rolls no hit location.
 - With Advantage or Disadvantage on a Strength roll, a success beats a failure, and of two successes the one with the higher tens digit is better.
-- One fitting skill you have adds to your Handle for a grappling move and for your Defense, as for any attack: Scrapping (+10) or Athletics (+10), never both. No skill adds to a Strength roll.
+- The best fitting skill you have adds to your Handle for a grappling move and for your Defense, as for any attack: Boxing (+15), Scrapping (+10) or Athletics (+10), never more than one. No skill adds to a Strength roll.
 - Failed Handle, Defense and Strength rolls in a grappling move give no Stress.
-- Full Defense, at +10, is how a Holder or Top guards the hold against Break Free.
+- Full Defense, at +10, is how a Holder or Top guards the hold against Break Free. Held and Bottom cannot use Full Defense.
 
 ### Hands
 
@@ -2325,6 +2327,7 @@ Armor never reduces a Tighten.
 Top's Tighten is a plain roll: it does not get Pin / Mount's Handle Advantage or the target's Strength Disadvantage.
 
 **Release** spends the Holder's or Top's action and happens on their turn, not before Movement.
+It rolls nothing: no Handle, no Defense and no Strength.
 A released Clinch is over.
 Released from the ground, both fighters are down and unheld, and either can Stand in the next round's Movement if able.
 
@@ -2385,7 +2388,8 @@ It needs no free hand.
 
 If what you named is no longer in their hands when your turn comes, nothing is knocked loose and no other item is taken.
 If their declared weapon is gone before their turn, they choose again (see "Choosing again").
-In a hold, Disarm is not an extra action: Holder, Held, Top and Bottom use only the actions their role allows.
+A fighter in a hold cannot Disarm: Holder, Held, Top and Bottom use only the actions their role allows.
+A fighter outside the hold can Disarm either of them (see "Striking into a hold").
 
 ## Races and chases
 
