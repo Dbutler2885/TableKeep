@@ -531,12 +531,15 @@ test("each session is answered from its campaign's rules: the Classic Fantasy co
   )
   assert.ok(!instructions[0]!.includes('# Classic Fantasy monsters'), 'and without the monsters it does not')
   assert.ok(!instructions[0]!.includes(lubec))
+  const lubecRelease = 'It rolls nothing: no Handle, no Defense and no Strength.'
+  assert.ok(!instructions[0]!.includes(lubecRelease), 'an OSE session is not told how Lubec grappling works')
   assert.deepEqual(Object.keys(jevAsked[0]!.questions), ['rules_question', 'monster_question', 'spell_or_item_question'])
 
   await db.doc(`groups/${GROUP}/campaigns/${CAMPAIGN}`).update({ system: 'lubec' })
   await playSession(true)
   assert.equal(instructions.length, 2)
   assert.ok(instructions[1]!.endsWith(`${lubec}\n`), 'a Lubec session is still answered from the Lubec rules')
+  assert.ok(instructions[1]!.includes(lubecRelease), 'the Lubec answer model is told that a grappling Release rolls nothing')
   assert.ok(!instructions[1]!.includes('Classic Fantasy'))
   assert.deepEqual(Object.keys(jevAsked.at(-1)!.questions), ['rules_question'], 'Jev is asked only the rules question of a Lubec session')
 
