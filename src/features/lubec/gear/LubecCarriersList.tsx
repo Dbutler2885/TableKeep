@@ -92,7 +92,7 @@ export function LubecCarriersList({ gear, owner, onOnYou, onOpenCarrier, onNewCa
   return (
     <>
       <div className="carriers-top">
-        <div><h2>Carriers</h2><div className="count">They hold things. They never slow you down.</div></div>
+        <div><h2>Carriers</h2><div className="count">The GM sets carrying rules for each character.</div></div>
         {onNewCarrier ? <button className="btn" type="button" onClick={onNewCarrier}>+ New carrier</button> : null}
       </div>
       <div className="carrier-list">

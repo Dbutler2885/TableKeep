@@ -605,6 +605,25 @@ describe('Death Save reminders through real rules', () => {
   })
 })
 
+describe('GM carrier rulings through real rules', () => {
+  it('protects rulings on creation, edits and replacement while letting the owner carry', async () => {
+    const hero = ref(as('player'), 'characters/hero')
+    const carryRules = { bag: { allowed: true, hands: 1, speedLoss: 15, check: 'normal' } }
+    const gear = { ...sheet().lubec.gear, carryRules }
+    await assertFails(setDoc(ref(as('player'), 'characters/new-ruling'), {
+      ...sheet(), schemaWrittenAt: serverTimestamp(), lubec: { ...sheet().lubec, gear },
+    }))
+    await assertFails(updateDoc(hero, { 'lubec.gear.carryRules': carryRules, sheetRevision: 1 }))
+    await assertSucceeds(updateDoc(ref(as(), 'characters/hero'), { 'lubec.gear.carryRules': carryRules, sheetRevision: 1 }))
+    for (const edit of [
+      { 'lubec.gear.carryRules.bag.speedLoss': 0 }, { 'lubec.gear.carryRules': deleteField() },
+      { 'lubec.gear': {} }, { lubec: sheet().lubec },
+    ]) await assertFails(updateDoc(hero, { ...edit, sheetRevision: 2 }))
+    await assertSucceeds(updateDoc(hero, { 'lubec.gear.carriers': [{ id: 'bag', carried: true, carrySlot: 1 }], sheetRevision: 2 }))
+    await assertSucceeds(updateDoc(ref(as(), 'characters/hero'), { 'lubec.gear.carryRules.bag.allowed': false, sheetRevision: 3 }))
+  })
+})
+
 describe('GM-only Lubec conditions through real rules', () => {
   it('denies owner creation with a condition, including alongside ordinary edits', async () => {
     for (const condition of ['comatose', 'dead']) {

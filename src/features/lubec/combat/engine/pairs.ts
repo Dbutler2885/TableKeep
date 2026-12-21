@@ -1,3 +1,4 @@
+import { lubecHandsUnavailable } from '../../../ruleSets/lubec/gear/placement'
 import type { LubecCharacterSheet } from '../../../ruleSets/lubec/characterRecord'
 import type { LubecGear, LubecItem } from '../../../ruleSets/lubec/gear/gearRecord'
 import { lubecHeld } from '../../../ruleSets/lubec/gear/held'
@@ -55,8 +56,8 @@ export const combatFighterHands = (state: CombatState, key: string, sheet: Lubec
 
 /** Usable hands with nothing in them: what a new grab can take (R2.3). */
 export function freeHands(gear: LubecGear, limits: LubecHandLimits): CombatHand[] {
-  const taken = new Set(lubecHeld(gear).flatMap((held) => (held.hands === 'both' ? HANDS : [held.hands])))
-  return HANDS.filter((hand) => !taken.has(hand) && !lubecHandUnusable(limits, SLOT[hand]))
+  const taken = lubecHandsUnavailable(gear, limits)
+  return HANDS.filter((hand) => !taken.has(SLOT[hand]))
 }
 
 /** Usable hands holding something: a free drop would free them, one item held in both hands is one drop. */

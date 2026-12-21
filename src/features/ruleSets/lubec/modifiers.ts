@@ -1,3 +1,5 @@
+import { carryRuleFor } from '../carrierRules'
+import { lubecCarried } from './gear/carriers'
 import type { LubecCharacterSheet } from './characterRecord'
 import type { LubecModifier } from './derivations'
 import { lubecActiveModifiers } from './effects'
@@ -8,7 +10,7 @@ import { inventoryFull, onYou } from './gear/placement'
 // The one place a Lubec value learns what changes it: the stored effects'
 // modifiers, then gear's Speed losses (spec 5.3). Gear owns the losses and Core
 // applies them; each is worked out from the stored gear when read, never
-// stored, and the player may switch any of them off by its key.
+// stored. Carrier costs are set by the GM. Other losses can be switched off.
 
 /** One of gear's Speed losses (Rules E1 to E4, B's `speedMods`): a stable key, and the reason the Effects panel shows. */
 export type LubecGearModifier = LubecModifier & { source: 'gear'; key: string; reason: string }
@@ -37,11 +39,17 @@ const itemLosses = (i: LubecItem): LubecGearModifier[] =>
 export function lubecGearModifiers(gear: LubecGear): LubecGearModifier[] {
   const unplaced = new Set(lubecItemsNeedingAPlace(gear).map((i) => i.id))
   const losses = gear.items.filter((i) => onYou(i) && !unplaced.has(i.id)).flatMap(itemLosses)
+  for (const carrier of lubecCarried(gear)) {
+    const loss = carryRuleFor(gear.carryRules, carrier.id)?.speedLoss
+    if (loss) losses.push(speedLoss(`carrier:${carrier.id}`, loss, `Carrying ${carrier.name}`))
+  }
   return inventoryFull(gear) ? [...losses, speedLoss('full', RULES.fullInventory, 'Full inventory')] : losses
 }
 
-/** Whether the player switched this loss off. */
-export const isLubecGearLossOff = (gear: LubecGear, loss: LubecGearModifier): boolean => gear.overrides.includes(loss.key)
+// Only the GM can revise a carrier ruling, even on a sheet with old overrides.
+export const canSwitchGearLoss = (loss: LubecGearModifier) => !loss.key.startsWith('carrier:')
+
+export const isLubecGearLossOff = (gear: LubecGear, loss: LubecGearModifier): boolean => canSwitchGearLoss(loss) && gear.overrides.includes(loss.key)
 
 /** The modifiers that count now: the stored effects' first, then gear's Speed losses, less any the player switched off. */
 export const lubecSheetModifiers = (sheet: Pick<LubecCharacterSheet, 'effects' | 'gear'>): LubecModifier[] => [
@@ -56,7 +64,7 @@ export const lubecSheetModifiers = (sheet: Pick<LubecCharacterSheet, 'effects' |
  * the thing comes back. Every gear write goes through it.
  */
 export function lubecPrunedOverrides(gear: LubecGear): LubecGear {
-  const live = new Set(lubecGearModifiers(gear).map((loss) => loss.key))
+  const live = new Set(lubecGearModifiers(gear).filter(canSwitchGearLoss).map((loss) => loss.key))
   const overrides = gear.overrides.filter((key) => live.has(key))
   return overrides.length === gear.overrides.length ? gear : { ...gear, overrides }
 }

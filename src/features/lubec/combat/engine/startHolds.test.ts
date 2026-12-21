@@ -30,6 +30,18 @@ describe('the GM\'s starting hold (R5.4, A14)', () => {
     expect(pairOf(stateOf(begun), HERO)).toMatchObject({ holderKey: ROY, level: 3 })
   })
 
+  it('uses only the hand left free by a carried bag for a starting hold', () => {
+    const roy = sheetOf('roy', 'Roy', 'npc')
+    roy.sheet.gear = {
+      ...roy.sheet.gear,
+      carriers: [{ id: 'bag', name: 'Duffel bag', type: 'duffel', pockets: [], carried: true, carrySlot: 0 }],
+      carryRules: { bag: { allowed: true, hands: 1, speedLoss: 10, check: 'none' } },
+    }
+    const fight = beforeInitiative([sheetOf('hero', 'Wayne', 'character'), roy])
+    const { records } = act(fight, { type: 'startHold', ...clinch })
+    expect(pairOf(stateOf(records), ROY)?.holderHands).toEqual(['right'])
+  })
+
   it('starts a Ground hold with both down, and a choke row rolls its d4 from round 0', () => {
     const { plan, records } = act(beforeInitiative(), { type: 'startHold', holderKey: ROY, heldKey: HERO, kind: 'ground', level: 6, row: 'G4', dice: [2] })
     expect(pairOf(stateOf(records), HERO)).toMatchObject({ kind: 'ground', row: 'G4', holderHands: ['left', 'right'], pinned: [], choke: { started: 0, due: 2, roll: 2 } })

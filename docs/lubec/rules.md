@@ -490,6 +490,14 @@ What a character carries can lower Speed, and that lower Speed is the one used i
 | An extra heavy thing (you must pass its Strength check to carry it at all) | -20, always |
 | Any thing that takes 8 slots | -20 |
 | A full inventory: full backpack, full body slots and full hands | -10, no roll |
+| A personal carrier | The Speed penalty the GM sets for this character and load |
+
+The GM decides whether a character may pick up a personal carrier, how many hands it needs and whether pickup requires a Strength check.
+If required, roll normally, with Advantage or with Disadvantage as the GM directs, at the table or on the sheet.
+Failure adds the usual Stress and leaves the carrier down.
+The penalty covers the entire load, so the contents do not count separately.
+The GM can adjust the cost while the character carries it.
+Putting it down or losing permission frees the hands and removes the penalty.
 
 ### Effective Handle
 

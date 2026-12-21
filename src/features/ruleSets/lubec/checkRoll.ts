@@ -110,13 +110,15 @@ const checkContextFields = (because: string | null, actions: readonly LubecRollA
   ...(because ? { because } : {}), ...(actions.length ? { actions: [...actions] } : {}),
 })
 
-export function rollLubecCheck(sheet: LubecCharacterSheet, request: LubecCheckRequest, dice: LubecDice): LubecCheckRoll | null {
+export function rollLubecCheck(sheet: LubecCharacterSheet, request: LubecCheckRequest, dice: LubecDice | readonly number[]): LubecCheckRoll | null {
   const actions = request.actions ?? []
   const target = lubecCheckTarget(sheet, request.name, request.skill, actions)
   if (target === null) return null
   const resolved = checkRequestMode(sheet, request, actions)
   const advantage = resolved.mode
-  const rolled = rollLubecDice(100, advantage, dice)
+  // Physical dice use the same outcome, kept die and Stress rules as in-app rolls.
+  const rolled = typeof dice === 'function' ? rollLubecDice(100, advantage, dice) : [...dice]
+  if (rolled.length !== (advantage === 'normal' ? 1 : 2) || !rolled.every(isFace(100))) return null
   const result = keptLubecRoll(rolled, advantage)
   return {
     against: request.name,

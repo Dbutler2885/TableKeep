@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { lubecCarrierTypeLabel } from '../../ruleSets/lubec/gear/carriers'
 import type { LubecCarrier, LubecGear, LubecPocket } from '../../ruleSets/lubec/gear/gearRecord'
 import { itemsIn, pocketUsed } from '../../ruleSets/lubec/gear/placement'
@@ -6,10 +6,7 @@ import { lubecDetailCountRest, lubecPocketCountRest, lubecPocketHasRoom } from '
 import type { LubecGearAdd } from './LubecGearPack'
 import { LubecCarrierFacts, LubecCarrierUse } from './LubecCarriersList'
 import { LubecCarrierRow } from './LubecCarrierRow'
-import { LubecPrompt } from './LubecLoadPrompts'
-
-/** Carries a carrier by special dispensation, or puts it down (Rule C3); null for a viewer who may only look. */
-export type LubecGearCarry = ((carrierId: string, carried: boolean) => void) | null
+import { LubecCarryControls, type CarryControls } from './LubecCarryControls'
 
 type Opens = { onAdd: LubecGearAdd; onOpenItem: ((itemId: string) => void) | null }
 
@@ -47,51 +44,12 @@ function SmallSection({ gear, carrier, onAdd, onOpenItem }: Opens & { gear: Lube
   )
 }
 
-type CarryProps = { carrier: LubecCarrier; onCarry: Exclude<LubecGearCarry, null> }
-
-/** B's `carryPrompt`: carrying a carrier is the one way past the carry limit, by special dispensation from the table. */
-function CarryPrompt({ carrier, onCarry, onClose }: CarryProps & { onClose: () => void }) {
-  return (
-    <LubecPrompt
-      eyebrow={<span className="prompt-who">Past the carry limit</span>} title={`Carry ${carrier.name}?`}
-      text="Carrying a carrier is the one way past the carry limit. It requires special dispensation from the table."
-      error={null} onClose={onClose}
-      buttons={[
-        { label: 'Cancel', cls: 'line', onPress: onClose },
-        { label: 'Carry it', cls: 'dispensation', sub: 'Requires special dispensation', onPress: () => { onClose(); onCarry(carrier.id, true) } },
-      ]}
-    />
-  )
-}
-
-/** The red box (Rule C3): carrying it by special dispensation, or putting it down. */
-function CarryArea({ carrier, onCarry }: CarryProps) {
-  const [asking, setAsking] = useState(false)
-  if (carrier.carried) {
-    return (
-      <div className="dispensation-box">
-        <div className="head">Carried / special dispensation</div>
-        <p>You are carrying {carrier.name} past the carry limit.</p>
-        <button type="button" className="btn line" onClick={() => onCarry(carrier.id, false)}>Put it down</button>
-      </div>
-    )
-  }
-  return (
-    <div className="dispensation-box">
-      <div className="head">Requires special dispensation</div>
-      <p>Carrying a carrier goes past the carry limit. The table allows it or doesn't.</p>
-      <button type="button" className="btn dispensation" onClick={() => setAsking(true)}>Carry it<small>Requires special dispensation</small></button>
-      {asking ? <CarryPrompt carrier={carrier} onCarry={onCarry} onClose={() => setAsking(false)} /> : null}
-    </div>
-  )
-}
-
 export type LubecCarrierDetailProps = Opens & {
   gear: LubecGear
   carrier: LubecCarrier
   owner: string
   onBack: () => void
-  onCarry: LubecGearCarry
+  carryControls: CarryControls | null
   /** True for a shared carrier, which the whole group can get into. */
   shared?: boolean
   /** True for a hidden carrier. */
@@ -100,8 +58,8 @@ export type LubecCarrierDetailProps = Opens & {
   manage?: ReactNode
 }
 
-/** B's carrier detail: its name and how full it is, each pocket's things, small stuff, and the red box. */
-export function LubecCarrierDetail({ gear, carrier, owner, onBack, onCarry, shared = false, hidden = false, manage = null, ...opens }: LubecCarrierDetailProps) {
+/** A carrier's contents and the actions available to this viewer. */
+export function LubecCarrierDetail({ gear, carrier, owner, onBack, carryControls, shared = false, hidden = false, manage = null, ...opens }: LubecCarrierDetailProps) {
   return (
     <>
       <button className="btn line back" type="button" onClick={onBack}>← All carriers</button>
@@ -114,7 +72,7 @@ export function LubecCarrierDetail({ gear, carrier, owner, onBack, onCarry, shar
       </div>
       {carrier.pockets.map((p, k) => <PocketSection key={k} gear={gear} carrier={carrier} pocket={p} k={k} {...opens} />)}
       <SmallSection gear={gear} carrier={carrier} {...opens} />
-      {onCarry ? <div className="carry-area"><CarryArea carrier={carrier} onCarry={onCarry} /></div> : null}
+      {carryControls ? <div className="carry-area"><LubecCarryControls key={carrier.id} carrier={carrier} owner={owner} controls={carryControls} /></div> : null}
     </>
   )
 }

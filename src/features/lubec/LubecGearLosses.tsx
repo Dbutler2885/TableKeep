@@ -1,14 +1,12 @@
 import { useId } from 'react'
 import { describeLubecEffectStep } from '../ruleSets/lubec/effects'
 import type { LubecGear } from '../ruleSets/lubec/gear/gearRecord'
-import { isLubecGearLossOff, lubecGearModifiers, lubecSwitchGearLoss, type LubecGearModifier } from '../ruleSets/lubec/modifiers'
+import { canSwitchGearLoss, isLubecGearLossOff, lubecGearModifiers, lubecSwitchGearLoss, type LubecGearModifier } from '../ruleSets/lubec/modifiers'
 
 // The Effects panel's second group, "From your gear": each Speed loss gear
 // causes now (spec 5.3), drawn as the same grey modifier bar the effects use,
-// with its reason. Gear works the losses out, so they are not edited here: the
-// owner and the GM may only turn one off, which keeps it listed, marked off,
-// counting for nothing, and turn it on again. A different number is an
-// ordinary effect, added above.
+// with its reason. Only the GM can change a carrier penalty, on its carrier.
+// Other losses can be switched off here without hiding their reasons.
 
 /** Saves the character's next gear; null for a viewer who may only look. */
 type GearChange = ((gear: LubecGear) => void) | null
@@ -41,7 +39,7 @@ export function LubecGearLosses({ gear, onGearChange }: { gear: LubecGear; onGea
       <ul className="modifier-list lubec-effect-list" aria-labelledby={titleId}>
         {losses.map((loss) => {
           const off = isLubecGearLossOff(gear, loss)
-          return <LubecGearLoss key={loss.key} loss={loss} off={off} onSwitch={switchOf(loss, off)} />
+          return <LubecGearLoss key={loss.key} loss={loss} off={off} onSwitch={canSwitchGearLoss(loss) ? switchOf(loss, off) : null} />
         })}
       </ul>
     </div>

@@ -1,3 +1,4 @@
+import { carrierHands } from './carriers'
 // Where things go on you (Rules S4, W1 to W6 and C1), copied from the
 // inventory prototype (B). Each is pure: gear in, result out. These are base
 // rules of the game, so a refusal is a plain message with no override.
@@ -54,7 +55,7 @@ const slotsOf = (i: LubecItem): number[] => (i.slot === undefined ? [] : [i.slot
 
 /** The hands that are full: 0 is the left, 1 the right. An item with no readable slot fills neither. */
 export function handsTaken(gear: LubecGear, ignoreId?: string | null): Set<number> {
-  const t = new Set<number>()
+  const t = new Set<number>(carrierHands(gear).map(({ slot }) => slot))
   for (const i of itemsIn(gear, 'hands')) if (i.id !== ignoreId) (bothHands(i) ? [0, 1] : slotsOf(i)).forEach((k) => t.add(k))
   return t
 }

@@ -117,7 +117,7 @@ export function useLubecSheetSession({ source, campaignId, groupId, role, curren
   const viewStore = viewStoreForCharacter(store, character)
   const wiring = character ? lubecSheetWiring(character, viewer, viewStore, records) : null
   const onGearDrop = useFightGearDrop(wiring, records, { campaignId, groupId }, currentUserId, () => store.settleSaves(character!.id))
-  const sheetProps = character && wiring ? { character, editing, saveControls: store.saveControls?.(character.id), campaignStock, gearGive, shared, ...wiring, onGearDrop } : null
+  const sheetProps = character && wiring ? { character, editing, canRuleOnCarriers: role === 'gm', saveControls: store.saveControls?.(character.id), campaignStock, gearGive, shared, ...wiring, onGearDrop } : null
   return { store, character, viewer, sheetProps }
 }
 
