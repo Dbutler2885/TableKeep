@@ -47,6 +47,14 @@ const sling = (extra: Fields = {}) => sent(1, { kind: 'weapon', takes: 'slug', c
 
 export const arrivalCases: ArrivalCase[] = [
   {
+    name: 'an 8-slot arrival needs the hand occupied by a carrier',
+    gear: gearOf([], [], {
+      carriers: [{ id: 'bag', type: 'duffel', name: 'Bag', pockets: [], carried: true, carrySlot: 1 }],
+      carryRules: { bag: { allowed: true, hands: 1, speedLoss: 10, check: 'none' } },
+    }),
+    item: sent(8), offered: [], expected: noRoom,
+  },
+  {
     name: 'a 1-slot thing lands in the main pocket of an empty backpack',
     gear: gearOf([]), item: sent(1), offered: [],
     expected: { ok: true, item: arrived(1, { carrier: 'backpack', pocket: 0 }), supplies: [] },
@@ -103,6 +111,21 @@ export const arrivalCases: ArrivalCase[] = [
   {
     name: 'an 8-slot thing goes into two empty hands',
     gear: gearOf(backpackFull), item: sent(8), offered: [],
+    expected: { ok: true, item: arrived(8, { carrier: 'hands', slot: 0 }), supplies: [] },
+  },
+  {
+    name: 'a bag set down and a hands-free sling leave both hands open for an 8-slot arrival',
+    gear: gearOf([], [], {
+      carriers: [
+        { id: 'bag', type: 'duffel', name: 'Bag', pockets: [], carried: false },
+        { id: 'sling', type: 'strap', name: 'Sling', pockets: [], carried: true },
+      ],
+      carryRules: {
+        bag: { allowed: true, hands: 2, speedLoss: 10, check: 'normal' },
+        sling: { allowed: true, hands: 0, speedLoss: 20, check: 'none' },
+      },
+    }),
+    item: sent(8), offered: [],
     expected: { ok: true, item: arrived(8, { carrier: 'hands', slot: 0 }), supplies: [] },
   },
   {

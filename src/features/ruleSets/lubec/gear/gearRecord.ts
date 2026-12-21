@@ -1,5 +1,7 @@
+import { carryRuleFor, type CarryRules, type CarrySlot } from '../../carrierRules'
+
 // The gear a Lubec character keeps on their own record, under `lubec.gear`.
-// Only what a player chose or a roll decided is stored: every item and where
+// The sheet stores player choices, GM rulings and rolls: every item and where
 // it is, the personal carriers, the switched-off Speed losses, the supplies a
 // player made and the backpack picture. The backpack itself, what is on you,
 // and every loss and total are worked out when read, never stored.
@@ -93,7 +95,8 @@ export type LubecCarrier = Fields & {
   /** A preset id, for the card's label. */
   type: string
   pockets: LubecPocket[]
-  /** Carried by special dispensation. */
+  /** The hand reserved for a one-handed load. */
+  carrySlot?: CarrySlot
   carried?: boolean
 }
 
@@ -105,6 +108,8 @@ export type LubecGear = Fields & {
   items: LubecItem[]
   /** The personal carriers. The backpack, hands, body and worn armor are built in and never stored. */
   carriers: LubecCarrier[]
+  /** GM-only rulings keyed by personal carrier id. */
+  carryRules?: CarryRules
   /** Keys of Speed losses the player switched off. */
   overrides: string[]
   /** Supplies a player made, beyond the game's list. */
@@ -207,11 +212,11 @@ const ITEM_FIELD_CHECKS = new Map<string, Check>([
   ['stock', isText],
 ])
 
-const CARRIER_FIELD_CHECKS = new Map<string, Check>([['carried', isBoolean]])
+const CARRIER_FIELD_CHECKS = new Map<string, Check>([['carried', isBoolean], ['carrySlot', oneOf([0, 1])]])
 
 const SUPPLY_FIELD_CHECKS = new Map<string, Check>([['loose', isLoose]])
 
-const GEAR_FIELD_CHECKS = new Map<string, Check>([['backpackArt', isText]])
+const GEAR_FIELD_CHECKS = new Map<string, Check>([['backpackArt', isText], ['carryRules', isRecord]])
 
 /** The stored fields, less any modelled one whose value cannot be read. */
 const readableFields = (stored: Fields, checks: ReadonlyMap<string, Check>): Fields =>
@@ -275,10 +280,18 @@ const parseSupply = (stored: Fields, index: number): LubecSupply => ({
 /** A stored `gear` field as the sheet reads it; a missing one, or one that is not a record, reads as empty. */
 export function parseLubecGear(raw: unknown): LubecGear {
   const stored = readableFields(isRecord(raw) ? raw : {}, GEAR_FIELD_CHECKS)
+  const carriers = recordsOf(stored.carriers).map(parseCarrier)
+  // A stale pickup can arrive after a GM revokes permission on a different device.
+  for (const carrier of carriers) {
+    if (carrier.carried && carryRuleFor(stored.carryRules, carrier.id)?.allowed === false) {
+      carrier.carried = false
+      delete carrier.carrySlot
+    }
+  }
   return {
     ...stored,
     items: parseLubecItems(stored.items),
-    carriers: recordsOf(stored.carriers).map(parseCarrier),
+    carriers,
     overrides: listOf(stored.overrides).filter(isText),
     supplies: recordsOf(stored.supplies).map(parseSupply),
   }

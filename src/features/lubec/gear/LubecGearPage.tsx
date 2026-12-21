@@ -21,7 +21,7 @@ import { LubecItemSheet } from './LubecItemSheet'
 import { LubecStrengthPrompt } from './LubecStrengthPrompt'
 import { lubecAskedThing, type LubecStrengthAsk } from './strengthAsk'
 import { useLubecGearMoves, type LubecDropIt } from './useLubecGearMoves'
-import type { LubecGearCarry } from './LubecCarrierDetail'
+import type { CarryControls } from './LubecCarryControls'
 import { LubecCarrierDialogOver, LubecCarriersView, LubecCarrying } from './LubecGearCarriers'
 import { lubecGearWork, lubecOpenHidden, lubecOpenShared, type LubecGearWork } from './lubecGearWork'
 import type { LubecPictureUpload } from './lubecPicked'
@@ -44,6 +44,7 @@ export type LubecGearChange = ((gear: LubecGear) => void) | null
 
 type GearPageProps = {
   gear: LubecGear
+  canRuleOnCarriers?: boolean
   /** The character's name, who owns the personal carriers. */
   owner: string
   /** The character's Strength and Handle, which a weapon's card reads. */
@@ -109,11 +110,11 @@ type OnYouProps = {
   onGearChange: LubecGearChange
   sectionRef: RefObject<HTMLElement | null>
   onOpenCarrier: (id: string) => void
-  onCarry: LubecGearCarry
+  carryControls: CarryControls | null
 }
 
 // On you: the backpack, the hands, the body, the armor worn and any carrier carried, on one screen. Things on it are dragged to move them (Rule M7).
-function OnYou({ gear, onAdd, onOpen, onGearChange, sectionRef, onOpenCarrier, onCarry }: OnYouProps) {
+function OnYou({ gear, onAdd, onOpen, onGearChange, sectionRef, onOpenCarrier, carryControls }: OnYouProps) {
   const supplyName = supplyNameIn(lubecSupplies(gear))
   return (
     <section ref={sectionRef} id="lubec-gear-view-on-you" role="tabpanel" aria-labelledby="lubec-gear-tab-on-you">
@@ -122,7 +123,7 @@ function OnYou({ gear, onAdd, onOpen, onGearChange, sectionRef, onOpenCarrier, o
         <div className="side">
           <LubecGearHandsBody gear={gear} supplyName={supplyName} onAdd={onAdd} onOpen={onOpen} />
           <LubecGearArmor gear={gear} onAdd={onAdd} onOpen={onOpen} />
-          <LubecCarrying gear={gear} onOpenCarrier={onOpenCarrier} onCarry={onCarry} />
+          <LubecCarrying gear={gear} onOpenCarrier={onOpenCarrier} carryControls={carryControls} />
         </div>
       </div>
     </section>
@@ -197,11 +198,11 @@ type ViewsProps = Omit<OnYouProps, 'onGearChange' | 'sectionRef'> & {
 // The view the tabs show: On you, or the Carriers list and a carrier's detail.
 function GearViews({ nav, moves, hidden, owner, onNewCarrier, shared, toast, ...props }: ViewsProps) {
   if (nav.view.name === 'on-you') return <OnYou {...props} onGearChange={moves.change} sectionRef={moves.onYou} />
-  const { gear, onAdd, onOpen, onCarry } = props
+  const { gear, onAdd, onOpen, carryControls } = props
   return (
     <LubecCarriersView
       gear={gear} hidden={hidden} owner={owner} view={nav.view} show={nav.show} openCarrier={nav.openCarrier}
-      onNewCarrier={onNewCarrier} onAdd={onAdd} onOpenItem={onOpen && onOpen.item} onCarry={onCarry} shared={shared} toast={toast}
+      onNewCarrier={onNewCarrier} onAdd={onAdd} onOpenItem={onOpen && onOpen.item} carryControls={carryControls} shared={shared} toast={toast}
     />
   )
 }
@@ -237,14 +238,14 @@ function ItemSheetOver({ work, sheet, setSheet, toast, onAsk, give, ...ctx }: Sh
 }
 
 /** The Lubec sheet's Gear page: the Gear bar, B's On you view of the backpack, the hands, the body and the armor, the Carriers view, and the item sheet over them. */
-export function LubecGearPage({ gear, owner, wielder, onGearChange, onDrop = null, campaignStock = NO_CAMPAIGN_STOCK, strength = null, kinds = LUBEC_CARRIER_KINDS, give = null, shared = null, hidden = null, upload }: GearPageProps) {
+export function LubecGearPage({ gear, canRuleOnCarriers = false, owner, wielder, onGearChange, onDrop = null, campaignStock = NO_CAMPAIGN_STOCK, strength = null, kinds = LUBEC_CARRIER_KINDS, give = null, shared = null, hidden = null, upload }: GearPageProps) {
   const nav = useLubecGearView()
   const [sheet, setSheet] = useState<LubecItemSheetState | null>(null)
   const toast = useLubecToast()
   const asking = useLubecStrengthAsk(gear, strength)
   const moves = useLubecGearMoves({ gear, onGearChange, onDrop, toast, setSheet, onAsk: asking.onAsk })
   const { onAdd, onOpen } = sheetOpeners(moves.change !== null, setSheet)
-  const carriers = useLubecCarrierActs({ gear, change: moves.change, toast: toast.show })
+  const carriers = useLubecCarrierActs({ gear, change: moves.change, toast: toast.show, strength, canRuleOnCarriers })
   const stashes = useLubecHiddenCarriers(hidden)
   const open = lubecOpenShared(nav.view, shared)
   const stash = lubecOpenHidden(nav.view, stashes)
@@ -255,7 +256,7 @@ export function LubecGearPage({ gear, owner, wielder, onGearChange, onDrop = nul
       <LubecDragContext value={moves.drag.view}>
         <GearViews
           gear={gear} hidden={stashes} owner={owner} nav={nav} moves={moves} onAdd={onAdd} onOpen={onOpen}
-          onOpenCarrier={nav.openCarrier} onCarry={carriers.onCarry} onNewCarrier={carriers.onNewCarrier} shared={shared} toast={toast.show}
+          onOpenCarrier={nav.openCarrier} carryControls={carriers.carryControls} onNewCarrier={carriers.onNewCarrier} shared={shared} toast={toast.show}
         />
       </LubecDragContext>
       <LubecCarrierDialogOver gear={gear} change={moves.change} toast={toast.show} acts={carriers} kinds={kinds} shared={shared} onHide={lubecHiddenAdder(hidden, toast.show)} />

@@ -1,10 +1,12 @@
+import { putDownCarrier } from '../../ruleSets/lubec/gear/carrying'
 import { useEffect, useRef } from 'react'
 import { lubecCarried, type LubecCarrierKind } from '../../ruleSets/lubec/gear/carriers'
 import type { LubecCarrier, LubecGear } from '../../ruleSets/lubec/gear/gearRecord'
 import type { LubecHiddenCarrier } from '../../ruleSets/lubec/gear/hiddenCarrier'
 import { lubecCarrierGear } from '../../ruleSets/lubec/gear/containers'
 import { lubecCarrierAddedToast } from './carrierLabels'
-import { LubecCarrierDetail, type LubecGearCarry } from './LubecCarrierDetail'
+import { LubecCarrierDetail } from './LubecCarrierDetail'
+import type { CarryControls } from './LubecCarryControls'
 import { LubecCarrierDialog } from './LubecCarrierDialog'
 import { LubecCarrierUse, LubecCarriersList } from './LubecCarriersList'
 import { lubecOpenHidden, lubecOpenShared } from './lubecGearWork'
@@ -26,17 +28,17 @@ function useTopOnOpen(key: string) {
   return ref
 }
 
-type CarriedRowProps = { gear: LubecGear; carrier: LubecCarrier; onOpenCarrier: (id: string) => void; onCarry: LubecGearCarry }
+type CarriedRowProps = { gear: LubecGear; carrier: LubecCarrier; onOpenCarrier: (id: string) => void; carryControls: CarryControls | null }
 
 // A carried carrier on On you: things can be dragged onto it, and it opens or is put down from here.
-function CarriedRow({ gear, carrier, onOpenCarrier, onCarry }: CarriedRowProps) {
+function CarriedRow({ gear, carrier, onOpenCarrier, carryControls }: CarriedRowProps) {
   const lit = useLubecDropClass(lubecMarkOf(carrier.id, null))
   return (
     <div className={`row-item static${lit}`} data-drop={carrier.id}>
       <span>{carrier.name}<small><LubecCarrierUse gear={gear} carrier={carrier} /></small></span>
       <span className="tags">
         <button type="button" className="btn line small" onClick={() => onOpenCarrier(carrier.id)}>Open</button>
-        {onCarry ? <button type="button" className="btn line small" onClick={() => onCarry(carrier.id, false)}>Put it down</button> : null}
+        {carryControls ? <button type="button" className="btn line small" onClick={() => carryControls.change(putDownCarrier(gear, carrier.id))}>Put it down</button> : null}
       </span>
     </div>
   )
@@ -44,13 +46,13 @@ function CarriedRow({ gear, carrier, onOpenCarrier, onCarry }: CarriedRowProps) 
 
 type CarryingProps = Omit<CarriedRowProps, 'carrier'>
 
-/** B's Carrying panel on On you (`renderCarryingAndGround`): the carriers carried by special dispensation, shown only while there are any. */
+/** Show the Carrying panel only while the character carries a load. */
 export function LubecCarrying(props: CarryingProps) {
   const carried = lubecCarried(props.gear)
   if (!carried.length) return null
   return (
     <div className="panel ink">
-      <div className="section-head"><h2>Carrying</h2><span className="tag red">Special dispensation</span></div>
+      <div className="section-head"><h2>Carrying</h2></div>
       <div className="row-list">{carried.map((c) => <CarriedRow key={c.id} carrier={c} {...props} />)}</div>
     </div>
   )
@@ -67,20 +69,20 @@ type ViewProps = {
   onNewCarrier: (() => void) | null
   onAdd: LubecGearAdd
   onOpenItem: ((itemId: string) => void) | null
-  onCarry: LubecGearCarry
+  carryControls: CarryControls | null
   shared: LubecSharedSeat | null
   toast: (text: string) => void
 }
 
 // The open carrier, or the list when it is gone (deleted, or never there). A hidden one is never carried: it is not on anyone.
-function CarriersBody({ gear, hidden, owner, view, show, openCarrier, onNewCarrier, onAdd, onOpenItem, onCarry, shared, toast }: ViewProps) {
+function CarriersBody({ gear, hidden, owner, view, show, openCarrier, onNewCarrier, onAdd, onOpenItem, carryControls, shared, toast }: ViewProps) {
   const onBack = () => show('carriers')
   const carrier = view.name === 'carrier' ? gear.carriers.find((c) => c.id === view.carrierId) : undefined
-  if (carrier) return <LubecCarrierDetail gear={gear} carrier={carrier} owner={owner} onBack={onBack} onCarry={onCarry} onAdd={onAdd} onOpenItem={onOpenItem} />
+  if (carrier) return <LubecCarrierDetail gear={gear} carrier={carrier} owner={owner} onBack={onBack} carryControls={carryControls} onAdd={onAdd} onOpenItem={onOpenItem} />
   const open = lubecOpenShared(view, shared)
   if (open && shared) return <LubecSharedDetail carrier={open} seat={shared} onBack={onBack} onAdd={onAdd} onOpenItem={onOpenItem} toast={toast} />
   const stash = lubecOpenHidden(view, hidden)
-  if (stash) return <LubecCarrierDetail gear={lubecCarrierGear(stash)} carrier={stash} owner={owner} onBack={onBack} onCarry={null} hidden onAdd={onAdd} onOpenItem={onOpenItem} />
+  if (stash) return <LubecCarrierDetail gear={lubecCarrierGear(stash)} carrier={stash} owner={owner} onBack={onBack} carryControls={null} hidden onAdd={onAdd} onOpenItem={onOpenItem} />
   return <LubecCarriersList gear={gear} hidden={hidden} owner={owner} onOnYou={() => show('on-you')} onOpenCarrier={openCarrier} onNewCarrier={onNewCarrier} onOpenItem={onOpenItem} shared={shared} />
 }
 

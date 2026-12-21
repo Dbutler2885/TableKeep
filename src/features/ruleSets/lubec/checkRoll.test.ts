@@ -73,6 +73,22 @@ describe('Lubec roll skills', () => {
 })
 
 describe('Lubec check rolls', () => {
+  it('uses the same outcome for physical and generated dice, including Disadvantage', () => {
+    const request = { name: 'Strength', advantage: 'disadvantage', skill: null } as const
+    const physical = rollLubecCheck(characterSheet(), request, [1, 100])
+    expect(physical).toMatchObject({ result: 100, outcome: 'failure', stressAdded: 1 })
+    expect(physical).toEqual(rollLubecCheck(characterSheet(), request, rolls(1, 100)))
+  })
+
+  it('rejects the wrong number of dice and invalid physical d100 results', () => {
+    const request = { name: 'Strength', advantage: 'normal', skill: null } as const
+    for (const dice of [[], [1, 99], [0], [101], [1.5]]) {
+      expect(rollLubecCheck(characterSheet(), request, dice)).toBeNull()
+    }
+    expect(rollLubecCheck(characterSheet(), { ...request, advantage: 'advantage' }, [10])).toBeNull()
+    expect(rollLubecCheck(characterSheet(), request, [30])).toEqual(strengthRoll)
+  })
+
   it('rolls under the current value with the active effects counted', () => {
     const effects = [{ id: 'e', name: 'Sprain', cause: 'Fell', steps: [{ modifiers: [{ target: 'Strength' as const, amount: -9 }], labels: [] }] }]
     expect(lubecCheckTarget(characterSheet({ effects }), 'Strength', null)).toBe(20)

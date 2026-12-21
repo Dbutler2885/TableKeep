@@ -81,7 +81,7 @@ export function LubecSharedDetail({ carrier, seat, onBack, onAdd, onOpenItem, to
   const manage = seat.acts && seat.mayChange(carrier) ? <ManageCarrier carrier={carrier} acts={seat.acts} toast={toast} /> : null
   return (
     <LubecCarrierDetail
-      gear={lubecCarrierGear(carrier)} carrier={carrier} owner={seat.ownerOf(carrier)} onBack={onBack} onCarry={null}
+      gear={lubecCarrierGear(carrier)} carrier={carrier} owner={seat.ownerOf(carrier)} onBack={onBack} carryControls={null}
       onAdd={onAdd} onOpenItem={onOpenItem} manage={manage} shared
     />
   )

@@ -30,8 +30,9 @@
    C. CARRIERS
    C1. A carrier is a name and pockets, each with a slot count and a largest size. A thing fits inside one pocket. (plan)
    C2. A carrier has an owner, a list of who else can get into it, and is known to all or hidden. (plan)
-   C3. Carrying a carrier is the one way past the carry limit, by special dispensation. It takes no hands,
-       and what's in it doesn't slow you. (plan; the captain left carriers out of scope in round 20)
+   C3. The GM decides whether this character may pick up a personal carrier, how many hands it takes,
+       the Speed loss for the whole load and whether pickup requires a Strength check.
+       A failed check adds Stress and leaves the carrier down. Putting it down frees its hands and Speed.
    C4. A carrier over 24 slots has "plenty of room"; big things in it are settled at the table. (plan)
 
    E. EFFECTS ON YOU (the Core sheet reads these)

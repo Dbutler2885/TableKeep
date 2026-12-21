@@ -1,6 +1,7 @@
+import { carryRuleFor, carrySlots } from '../../carrierRules'
 // Personal carriers (Rules C1, C3 and C4), copied from the inventory
 // prototype (B): the presets the add-carrier dialog offers, the dialog's
-// submit rules, and carrying one by special dispensation. Each is pure: gear
+// submit rules, and the hands used by carried loads. Each is pure: gear
 // in, the next gear out. A carrier's owner, who else can get into it and
 // whether it is hidden are not fields here: the record a carrier is stored in
 // says that. These are the character's own; a hidden one is `hiddenCarrier.ts`.
@@ -61,9 +62,11 @@ export function lubecAddCarrier(gear: LubecGear, draft: LubecCarrierDraft, id: s
   return { ok: true, gear: { ...gear, carriers: [...gear.carriers, carrier] }, carrier }
 }
 
-/** Rule C3: the gear with carrier `id` carried by special dispensation, or put down. It takes no hands, and what is in it never slows you. */
-export const lubecCarry = (gear: LubecGear, id: string, carried: boolean): LubecGear =>
-  ({ ...gear, carriers: gear.carriers.map((c) => (c.id === id ? { ...c, carried } : c)) })
+/** Existing carried loads stay on the sheet until put down or ruled on. */
+export const lubecCarried = (gear: LubecGear): LubecCarrier[] =>
+  gear.carriers.filter((c) => c.carried && carryRuleFor(gear.carryRules, c.id)?.allowed !== false)
 
-/** The carriers being carried, for On you's Carrying panel. */
-export const lubecCarried = (gear: LubecGear): LubecCarrier[] => gear.carriers.filter((c) => c.carried === true)
+export function carrierHands(gear: LubecGear) {
+  return lubecCarried(gear).flatMap((carrier) =>
+    carrySlots(carryRuleFor(gear.carryRules, carrier.id), carrier.carrySlot).map((slot) => ({ slot, carrier })))
+}

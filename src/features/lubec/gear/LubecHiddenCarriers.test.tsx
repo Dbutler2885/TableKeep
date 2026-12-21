@@ -236,7 +236,7 @@ describe('who sees a hidden carrier', () => {
     fireEvent.click(cardOf('Cigar box') as HTMLElement)
     expect(screen.getByRole('heading', { name: 'Cigar box' })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Burnt letter/ })).toBeTruthy()
-    expect(screen.queryByText('Requires special dispensation')).toBeNull()
+    expect(screen.queryByText('Carrying rules')).toBeNull()
   })
 
   it('leaves another member no trace of it, and their page never subscribes', async () => {

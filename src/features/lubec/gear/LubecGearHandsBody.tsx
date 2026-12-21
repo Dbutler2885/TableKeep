@@ -1,3 +1,4 @@
+import { carrierHands } from '../../ruleSets/lubec/gear/carriers'
 import { bodyTaken, bothHands, handsTaken, itemsIn } from '../../ruleSets/lubec/gear/placement'
 import type { LubecGear, LubecItem } from '../../ruleSets/lubec/gear/gearRecord'
 import { heavyClass, SLOT_NAMES, type LubecSupplyName } from './gearLabels'
@@ -31,16 +32,29 @@ function SlotAt({ gear, id, supplyName, onAdd, onOpen, k }: RowProps & { k: 0 | 
   // A hand an active card takes out holds nothing more, even empty; whatever it held stays until it is dropped or moved.
   const unusable = id === 'hands' ? lubecHandUnusable(hands, k) : null
   if (item) return <ItemSlot item={item} where={unusable ? `${name} · out of use` : name} drop={`${id}#${k}`} supplyName={supplyName} onOpen={onOpen} />
+  const grip = id === 'hands' && carrierHands(gear).find(({ slot }) => slot === k)
+  if (grip) return (
+    <div className="slot item" aria-label={`${name}, carrying ${grip.carrier.name}`}>
+      <span className="where">{name}</span>
+      <strong>{grip.carrier.name}</strong>
+    </div>
+  )
+  return <EmptySlot name={name} drop={`${id}#${k}`} unusable={unusable} onAdd={onAdd} />
+}
+
+type EmptySlotProps = { name: string; drop: string; unusable: string | null; onAdd: LubecGearAdd }
+
+function EmptySlot({ name, drop, unusable, onAdd }: EmptySlotProps) {
   if (unusable) {
     return (
-      <LubecEmptySlot drop={`${id}#${k}`} label={`${name}, out of use: ${unusable}`} onAdd={null}>
+      <LubecEmptySlot drop={drop} label={`${name}, out of use: ${unusable}`} onAdd={null}>
         <span className="where">{name} · out of use</span>
         <small className="slot-why">{unusable}</small>
       </LubecEmptySlot>
     )
   }
   return (
-    <LubecEmptySlot drop={`${id}#${k}`} label={`${name}, empty, add an item`} onAdd={onAdd ? () => onAdd(`${id}#${k}`) : null}>
+    <LubecEmptySlot drop={drop} label={`${name}, empty, add an item`} onAdd={onAdd ? () => onAdd(drop) : null}>
       <span className="where">{name}</span>
     </LubecEmptySlot>
   )

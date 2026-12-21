@@ -212,7 +212,7 @@ describe('the Carriers list', () => {
     openCarriers()
 
     expect(screen.getByRole('heading', { name: 'Carriers' })).toBeTruthy()
-    expect(screen.getByText('They hold things. They never slow you down.')).toBeTruthy()
+    expect(screen.getByText('The GM sets carrying rules for each character.')).toBeTruthy()
     const backpack = cardOf('Backpack')
     expect(document.querySelectorAll('.carrier-card')).toHaveLength(1)
     expect(backpack.querySelector('.type')?.textContent).toBe('Everyone has one')
@@ -378,35 +378,149 @@ describe('a carrier\'s detail', () => {
 describe('Rule C3: carrying a carrier', () => {
   const speedNote = () => screen.getByText('Speed', { selector: '.ability-name' }).closest('.ability')?.querySelector('.base-note')?.textContent
 
-  it('carries one by special dispensation, lists it on On you, and puts it down; what is in it never slows you', async () => {
-    vi.useFakeTimers()
-    database = { [TOMMY]: tommyEves({ carriers: [DUFFEL], items: [T('anvil', 'duffel', 0, 'Small anvil', 1, { weight: 'heavy', check: 'fail' }), T('canoe', 'duffel', 0, 'Canoe', 4, { weight: 'extra', check: 'pass' })] }) }
-    mountTab('player', 'player-1')
+  const openDuffel = () => {
     openGear()
     openCarriers()
     fireEvent.click(cardOf('Duffel bag'))
+  }
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  const choose = (name: string, value: string) => fireEvent.change(screen.getByRole('combobox', { name }), { target: { value } })
+  const die = (n: number, value: string) => fireEvent.change(screen.getByRole('spinbutton', { name: `d100 ${n}` }), { target: { value } })
 
-    const area = () => document.querySelector('.carry-area') as HTMLElement
-    expect(area().querySelector('.head')?.textContent).toBe('Requires special dispensation')
-    fireEvent.click(within(area()).getByRole('button', { name: 'Carry itRequires special dispensation' }))
-    let prompt = dialog('Carry Duffel bag?')
-    expect(prompt.getByText('Past the carry limit')).toBeTruthy()
-    fireEvent.click(prompt.getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
+  it('saves a GM ruling on this sheet and lets the owner record physical dice with the ruling in force', async () => {
+    vi.useFakeTimers()
+    database = { [TOMMY]: tommyEves({ carriers: [DUFFEL] }) }
+    const gm = mountTab('gm', GM)
+    openDuffel()
+    click('Set ruling')
+    choose('Hands required', '2')
+    choose('Speed penalty', 'custom')
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Speed loss' }), { target: { value: '15' } })
+    choose('Strength on pickup', 'advantage')
+    click('Save ruling')
+    await settle()
+    expect(storedGear().carryRules).toEqual({ duffel: { allowed: true, speedLoss: 15, check: 'advantage', hands: 2 } })
+    gm.unmount()
 
-    fireEvent.click(within(area()).getByRole('button', { name: 'Carry itRequires special dispensation' }))
-    prompt = dialog('Carry Duffel bag?')
-    fireEvent.click(prompt.getByRole('button', { name: 'Carry itRequires special dispensation' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
+    const owner = mountTab('player', 'player-1')
+    openDuffel()
+    expect(screen.queryByRole('button', { name: 'Edit ruling' })).toBeNull()
+    click('Enter table roll')
+    die(1, '63')
+    die(2, '45')
+    click('Record roll')
+    await settle()
+    expect(database[TOMMY].lubec).toMatchObject({ counters: { stress: 3 }, lastRoll: { result: 45, outcome: 'failure' } })
+    expect((storedGear().carriers as Fields[])[0].carried).toBeUndefined()
+    click('Enter table roll')
+    die(1, '56')
+    die(2, '29')
+    click('Record roll')
+    await settle()
+    expect(database[TOMMY].lubec).toMatchObject({ counters: { stress: 3 }, lastRoll: { result: 29, outcome: 'success' } })
+    owner.unmount()
+
+    mountTab('player', 'player-1')
+    await settle()
+    openGear()
+    expect(screen.getAllByLabelText(/carrying Duffel bag/)).toHaveLength(2)
+    click('Core sheet')
+    expect(screen.getByText('Carrying Duffel bag')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Turn off Carrying Duffel bag' })).toBeNull()
+    click('Gear')
+    click('Put it down')
+    expect(screen.queryByLabelText(/carrying Duffel bag/)).toBeNull()
+    click('Core sheet')
+    expect(speedNote()).toBe('51 +5 class')
+  })
+
+  it('lets the owner cancel physical entry and roll a normal check in the app', async () => {
+    vi.useFakeTimers()
+    const carryRules = { duffel: { allowed: true, hands: 1, speedLoss: 10, check: 'normal' } }
+    database = { [TOMMY]: tommyEves({ carriers: [DUFFEL], carryRules }) }
+    mountTab('player', 'player-1')
+    openDuffel()
+    click('Enter table roll')
+    expect(screen.queryByRole('spinbutton', { name: 'd100 2' })).toBeNull()
+    die(1, '100')
+    click('Cancel')
+    const random = vi.spyOn(crypto, 'getRandomValues').mockImplementationOnce((array) => {
+      const words = array as Uint32Array
+      words[0] = 0
+      return array
+    })
+    try {
+      click('Roll Strength')
+    } finally {
+      random.mockRestore()
+    }
+    await settle()
+    expect(database[TOMMY].lubec).toMatchObject({ lastRoll: { dice: [1], result: 1, outcome: 'success' } })
+    expect((storedGear().carriers as Fields[])[0]).toMatchObject({ carried: true, carrySlot: 0 })
+  })
+
+  it('keeps the original ruling if the GM asks a loaded character for a hand already in use', async () => {
+    vi.useFakeTimers()
+    const carryRules = { duffel: { allowed: true, hands: 1, speedLoss: 10, check: 'none' } }
+    database = { [TOMMY]: tommyEves({
+      carriers: [{ ...DUFFEL, carried: true, carrySlot: 0 }], carryRules,
+      items: [T('radio', 'hands', 1, 'Walkie-talkie', 1)],
+    }) }
+    mountTab('gm', GM)
+    openDuffel()
+    click('Edit ruling')
+    choose('Hands required', '2')
+    click('Save ruling')
+    expect(screen.getByText('Free both hands first.')).toBeTruthy()
+    click('Cancel')
+    await settle()
+    expect(storedGear().carryRules).toEqual(carryRules)
+    expect(screen.getByText('One hand · Speed -10 · No check')).toBeTruthy()
+  })
+
+  it('requires a GM ruling for new pickups and puts a carried bag down on revocation', async () => {
+    vi.useFakeTimers()
+    database = { [TOMMY]: tommyEves({ carriers: [DUFFEL] }) }
+    const owner = mountTab('player', 'player-1')
+    openDuffel()
+    expect(screen.queryByRole('button', { name: 'Carry it' })).toBeNull()
+    expect(screen.getByText('No GM ruling yet.')).toBeTruthy()
+    owner.unmount()
+    mountTab('gm', GM)
+    openDuffel()
+    click('Set ruling')
+    choose('Hands required', '1')
+    click('Save ruling')
+    click('Carry it')
+    click('Edit ruling')
+    choose('Speed penalty', '20')
+    click('Save ruling')
+    expect(screen.getByText('One hand · Speed -20 · No check')).toBeTruthy()
+    click('Edit ruling')
+    choose('Speed penalty', 'custom')
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Speed loss' }), { target: { value: '' } })
+    choose('Carrying', 'prohibited')
+    click('Save ruling')
+    await settle()
+    expect(screen.getByText('Carrying prohibited by the GM.')).toBeTruthy()
+    expect((storedGear().carriers as Fields[])[0]).toMatchObject({ carried: false })
+  })
+
+  it('carries a hands-free bag at the GM’s stated cost without charging separately for contents', async () => {
+    vi.useFakeTimers()
+    const carryRules = { duffel: { hands: 0, speedLoss: 0, check: 'none', allowed: true } }
+    database = { [TOMMY]: tommyEves({ carryRules, carriers: [DUFFEL], items: [T('anvil', 'duffel', 0, 'Small anvil', 1, { weight: 'heavy', check: 'fail' }), T('canoe', 'duffel', 0, 'Canoe', 4, { weight: 'extra', check: 'pass' })] }) }
+    mountTab('player', 'player-1')
+    openDuffel()
+    click('Carry it')
     expect(toastText()).toBe('Carrying Duffel bag.')
-    expect(area().textContent).toBe('Carried / special dispensationYou are carrying Duffel bag past the carry limit.Put it down')
 
     fireEvent.click(screen.getByRole('button', { name: '← All carriers' }))
     expect(within(cardOf('Duffel bag')).getByText('Carried')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'On you' }))
     const panel = () => document.querySelector('.panel.ink') as HTMLElement | null
     expect(panel()?.querySelector('.row-item')?.getAttribute('data-drop')).toBe('duffel')
-    expect(panel()?.textContent).toBe('CarryingSpecial dispensationDuffel bag5 of 8 usedOpenPut it down')
+    expect(panel()?.textContent).toBe('CarryingDuffel bag5 of 8 usedOpenPut it down')
     await settle()
     expect((storedGear().carriers as Fields[])[0]).toMatchObject({ id: 'duffel', carried: true })
 
