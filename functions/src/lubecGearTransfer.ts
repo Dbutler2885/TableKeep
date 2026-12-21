@@ -41,14 +41,17 @@ const qtyOf = (item: Fields): number => (isCount(item.qty) ? item.qty : 1)
 
 // Rule W3: anything over 1 slot, heavy or two-handed takes both hands. Any other thing in hand fills the hand its slot names.
 const bothHands = (item: Fields): boolean => sizeOf(item) > 1 || HEAVY_WEIGHTS.includes(item.weight) || item.hands === 2
+
+const reservesHands = (rule: unknown): boolean =>
+  isRecord(rule) && rule.allowed === true && (rule.hands === 1 || rule.hands === 2)
+
 // Match carrierHands in the app. A bulky arrival needs both hands free.
 function carrierUsesHands(gear: StoredLubecGear): boolean {
   const rules = gear.carryRules
   if (!isRecord(rules)) return false
   return recordsOf(gear.carriers).some((carrier) => {
     if (carrier.carried !== true || typeof carrier.id !== 'string') return false
-    const rule = rules[carrier.id]
-    return isRecord(rule) && rule.allowed === true && (rule.hands === 1 || rule.hands === 2)
+    return reservesHands(rules[carrier.id])
   })
 }
 

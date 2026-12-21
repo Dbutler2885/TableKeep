@@ -114,6 +114,21 @@ export const arrivalCases: ArrivalCase[] = [
     expected: { ok: true, item: arrived(8, { carrier: 'hands', slot: 0 }), supplies: [] },
   },
   {
+    name: 'a bag set down and a hands-free sling leave both hands open for an 8-slot arrival',
+    gear: gearOf([], [], {
+      carriers: [
+        { id: 'bag', type: 'duffel', name: 'Bag', pockets: [], carried: false },
+        { id: 'sling', type: 'strap', name: 'Sling', pockets: [], carried: true },
+      ],
+      carryRules: {
+        bag: { allowed: true, hands: 2, speedLoss: 10, check: 'normal' },
+        sling: { allowed: true, hands: 0, speedLoss: 20, check: 'none' },
+      },
+    }),
+    item: sent(8), offered: [],
+    expected: { ok: true, item: arrived(8, { carrier: 'hands', slot: 0 }), supplies: [] },
+  },
+  {
     name: 'an 8-slot thing is refused with one hand full',
     gear: gearOf([T('torch', 'hands', 1, 'Torch', 1)]), item: sent(8), offered: [], expected: noRoom,
   },

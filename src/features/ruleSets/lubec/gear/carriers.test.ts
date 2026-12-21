@@ -106,6 +106,13 @@ describe('Rule C3: carrying a carrier', () => {
     expect(lubecGearModifiers(loaded)).toEqual([])
   })
 
+  it('requires a readable GM ruling before pickup', () => {
+    for (const invalid of [{ hands: 3 }, { hands: '1' }, { check: 'auto' }, { speedLoss: -10 }, { speedLoss: 1.5 }, { allowed: 'yes' }]) {
+      const stored = parseLubecGear({ ...gear, carryRules: { duffel: { ...rule, ...invalid } } })
+      expect(planPickup(stored, duffel, LUBEC_FREE_HANDS)).toEqual({ ok: false, msg: 'Ask the GM to allow carrying.' })
+    }
+  })
+
   it('rejects missing or prohibited rulings and respects the two-handed restriction', () => {
     expect(planPickup(gear, duffel, LUBEC_FREE_HANDS).ok).toBe(false)
     const withRule = (extra: object) => ({ ...gear, carryRules: { duffel: { ...rule, ...extra } } })

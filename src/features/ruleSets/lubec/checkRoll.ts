@@ -90,9 +90,11 @@ export const lubecFailedCheckStress = (sheet: LubecSheet): number => failureStre
 /** A roll to make: its value, the mode (null takes it from the cards), the armed skill, and the action it is, if narrow. */
 export type LubecCheckRequest = { name: LubecValueName; advantage: LubecAdvantage | null; skill: string | null; actions?: readonly LubecRollAction[] }
 
+export const lubecDiceCount = (mode: LubecAdvantage) => mode === 'normal' ? 1 : 2
+
 /** One die of this many sides, or two under Advantage or Disadvantage. */
 export const rollLubecDice = (sides: number, advantage: LubecAdvantage, dice: LubecDice): number[] =>
-  Array.from({ length: advantage === 'normal' ? 1 : 2 }, () => rollLubecDie(sides, dice))
+  Array.from({ length: lubecDiceCount(advantage) }, () => rollLubecDie(sides, dice))
 
 type LubecCheckOutcome = Pick<LubecCheckRoll, 'kind' | 'outcome' | 'stressAdded'>
 
@@ -110,15 +112,20 @@ const checkContextFields = (because: string | null, actions: readonly LubecRollA
   ...(because ? { because } : {}), ...(actions.length ? { actions: [...actions] } : {}),
 })
 
+// Apply the same d100 validation to physical dice and in-app rolls.
+function checkDice(mode: LubecAdvantage, dice: LubecDice | readonly number[]): number[] | null {
+  const faces = typeof dice === 'function' ? rollLubecDice(100, mode, dice) : [...dice]
+  return faces.length === lubecDiceCount(mode) && faces.every(isFace(100)) ? faces : null
+}
+
 export function rollLubecCheck(sheet: LubecCharacterSheet, request: LubecCheckRequest, dice: LubecDice | readonly number[]): LubecCheckRoll | null {
   const actions = request.actions ?? []
   const target = lubecCheckTarget(sheet, request.name, request.skill, actions)
   if (target === null) return null
   const resolved = checkRequestMode(sheet, request, actions)
   const advantage = resolved.mode
-  // Physical dice use the same outcome, kept die and Stress rules as in-app rolls.
-  const rolled = typeof dice === 'function' ? rollLubecDice(100, advantage, dice) : [...dice]
-  if (rolled.length !== (advantage === 'normal' ? 1 : 2) || !rolled.every(isFace(100))) return null
+  const rolled = checkDice(advantage, dice)
+  if (!rolled) return null
   const result = keptLubecRoll(rolled, advantage)
   return {
     against: request.name,

@@ -1,20 +1,27 @@
 // A ruling belongs to one sheet and one carrier. The game system resolves its
 // own Strength check and supplies the hand slots already in use.
+const HAND_COUNTS = [0, 1, 2] as const
+const CHECK_MODES = ['none', 'normal', 'advantage', 'disadvantage'] as const
+
 export type CarryRule = {
   allowed: boolean
-  hands: 0 | 1 | 2
+  hands: typeof HAND_COUNTS[number]
   speedLoss: number
-  check: 'none' | 'normal' | 'advantage' | 'disadvantage'
+  check: typeof CHECK_MODES[number]
 }
 
 export type CarryRules = Record<string, CarryRule>
 
+const validLoss = (loss: unknown): boolean =>
+  typeof loss === 'number' && Number.isSafeInteger(loss) && loss >= 0
+
 export function isCarryRule(value: unknown): value is CarryRule {
   if (!value || typeof value !== 'object') return false
-  const rule = value as Partial<CarryRule>
-  return typeof rule.allowed === 'boolean' && (rule.hands === 0 || rule.hands === 1 || rule.hands === 2)
-    && typeof rule.speedLoss === 'number' && Number.isSafeInteger(rule.speedLoss) && rule.speedLoss >= 0
-    && (rule.check === 'none' || rule.check === 'normal' || rule.check === 'advantage' || rule.check === 'disadvantage')
+  const rule = value as Record<string, unknown>
+  return typeof rule.allowed === 'boolean'
+    && (HAND_COUNTS as readonly unknown[]).includes(rule.hands)
+    && validLoss(rule.speedLoss)
+    && (CHECK_MODES as readonly unknown[]).includes(rule.check)
 }
 
 export function carryRuleFor(rules: unknown, id: string): CarryRule | null {

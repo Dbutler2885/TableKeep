@@ -434,6 +434,50 @@ describe('Rule C3: carrying a carrier', () => {
     expect(speedNote()).toBe('51 +5 class')
   })
 
+  it('lets the owner cancel physical entry and roll a normal check in the app', async () => {
+    vi.useFakeTimers()
+    const carryRules = { duffel: { allowed: true, hands: 1, speedLoss: 10, check: 'normal' } }
+    database = { [TOMMY]: tommyEves({ carriers: [DUFFEL], carryRules }) }
+    mountTab('player', 'player-1')
+    openDuffel()
+    click('Enter table roll')
+    expect(screen.queryByRole('spinbutton', { name: 'd100 2' })).toBeNull()
+    die(1, '100')
+    click('Cancel')
+    const random = vi.spyOn(crypto, 'getRandomValues').mockImplementationOnce((array) => {
+      const words = array as Uint32Array
+      words[0] = 0
+      return array
+    })
+    try {
+      click('Roll Strength')
+    } finally {
+      random.mockRestore()
+    }
+    await settle()
+    expect(database[TOMMY].lubec).toMatchObject({ lastRoll: { dice: [1], result: 1, outcome: 'success' } })
+    expect((storedGear().carriers as Fields[])[0]).toMatchObject({ carried: true, carrySlot: 0 })
+  })
+
+  it('keeps the original ruling if the GM asks a loaded character for a hand already in use', async () => {
+    vi.useFakeTimers()
+    const carryRules = { duffel: { allowed: true, hands: 1, speedLoss: 10, check: 'none' } }
+    database = { [TOMMY]: tommyEves({
+      carriers: [{ ...DUFFEL, carried: true, carrySlot: 0 }], carryRules,
+      items: [T('radio', 'hands', 1, 'Walkie-talkie', 1)],
+    }) }
+    mountTab('gm', GM)
+    openDuffel()
+    click('Edit ruling')
+    choose('Hands required', '2')
+    click('Save ruling')
+    expect(screen.getByText('Free both hands first.')).toBeTruthy()
+    click('Cancel')
+    await settle()
+    expect(storedGear().carryRules).toEqual(carryRules)
+    expect(screen.getByText('One hand · Speed -10 · No check')).toBeTruthy()
+  })
+
   it('requires a GM ruling for new pickups and puts a carried bag down on revocation', async () => {
     vi.useFakeTimers()
     database = { [TOMMY]: tommyEves({ carriers: [DUFFEL] }) }

@@ -39,16 +39,22 @@ function SlotAt({ gear, id, supplyName, onAdd, onOpen, k }: RowProps & { k: 0 | 
       <strong>{grip.carrier.name}</strong>
     </div>
   )
+  return <EmptySlot name={name} drop={`${id}#${k}`} unusable={unusable} onAdd={onAdd} />
+}
+
+type EmptySlotProps = { name: string; drop: string; unusable: string | null; onAdd: LubecGearAdd }
+
+function EmptySlot({ name, drop, unusable, onAdd }: EmptySlotProps) {
   if (unusable) {
     return (
-      <LubecEmptySlot drop={`${id}#${k}`} label={`${name}, out of use: ${unusable}`} onAdd={null}>
+      <LubecEmptySlot drop={drop} label={`${name}, out of use: ${unusable}`} onAdd={null}>
         <span className="where">{name} · out of use</span>
         <small className="slot-why">{unusable}</small>
       </LubecEmptySlot>
     )
   }
   return (
-    <LubecEmptySlot drop={`${id}#${k}`} label={`${name}, empty, add an item`} onAdd={onAdd ? () => onAdd(`${id}#${k}`) : null}>
+    <LubecEmptySlot drop={drop} label={`${name}, empty, add an item`} onAdd={onAdd ? () => onAdd(drop) : null}>
       <span className="where">{name}</span>
     </LubecEmptySlot>
   )
